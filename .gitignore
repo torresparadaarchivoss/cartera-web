@@ -15,6 +15,10 @@ __pycache__/
 *.csv
 *.log
 
+# Archivos locales de la CLI de Supabase (incluyen la conexión a la base)
+supabase/.temp/
+app/supabase/
+
 # Sistema
 .DS_Store
 Thumbs.db
