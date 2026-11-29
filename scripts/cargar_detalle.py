@@ -162,7 +162,8 @@ def desde_detalle(anio: int, mes: int) -> dt.date | None:
 
 
 def cargar(gestion: pd.DataFrame, visita: pd.DataFrame, cliente: pd.DataFrame, ubicacion: pd.DataFrame,
-           usuarios: tuple[set[str], set[str], set[str]] | None = None, desde: dt.date | None = None) -> None:
+           usuarios: tuple[set[str], set[str], set[str]] | None = None, desde: dt.date | None = None,
+           prev_promesas: pd.DataFrame | None = None, inicio: dt.date | None = None) -> None:
     import psycopg  # solo al escribir: el dry-run no lo necesita
 
     url = os.environ.get("SUPABASE_DB_URL", "").strip()
@@ -171,11 +172,16 @@ def cargar(gestion: pd.DataFrame, visita: pd.DataFrame, cliente: pd.DataFrame, u
     with psycopg.connect(url, autocommit=False) as con:
         with con.cursor() as cur:
             # Incremental: se reemplazan solo los días desde «desde»; completo: todo el mes.
+            # Promesas del mes anterior (solo las que siguen vigentes en el mes): se reemplazan completas en cada carga,
+            # para que el estado de promesa de Resumen (Vigentes) tenga también las de octubre.
             if desde is None:
                 cur.execute("delete from public.gestion")
             else:
                 cur.execute("delete from public.gestion where fecha_actividad::date >= %s", (desde,))
+                cur.execute("delete from public.gestion where promesa = 1 and fecha_actividad::date < %s", (inicio,))
                 gestion = gestion[gestion["fecha_actividad"].dt.date >= desde]
+            if prev_promesas is not None and not prev_promesas.empty:
+                gestion = pd.concat([gestion, prev_promesas], ignore_index=True)
             with cur.copy(f"copy public.gestion ({', '.join(GESTION)}) from stdin") as cp:
                 for fila in gestion.itertuples(index=False):
                     cp.write_row([_valor(v) for v in fila])
@@ -221,6 +227,10 @@ def main() -> None:
 
     d = cargar_mes(anio, mes, usar_cache=False)
     gestion = preparar_gestion(d.gestiones)
+    inicio = dt.date(anio, mes, 1)
+    prev = preparar_gestion(d.promesas_previas) if getattr(d, "promesas_previas", None) is not None and not d.promesas_previas.empty else pd.DataFrame(columns=GESTION)
+    prev = prev[(prev["promesa"] == 1) & (prev["fecha_actividad"].dt.date < inicio)]
+    print(f"Promesas del mes anterior: {len(prev):,} filas.")
     visita = preparar_visita(d.visitas)
     cliente = preparar_cliente(d.loantape)
     ubicacion = preparar_ubicacion(d.visitas)
@@ -236,7 +246,7 @@ def main() -> None:
     desde = None if args.completo else desde_detalle(anio, mes)
     if desde is not None:
         print(f"Incremental desde {desde}.")
-    cargar(gestion, visita, cliente, ubicacion, (agentes, visitadores, supervisores), desde)
+    cargar(gestion, visita, cliente, ubicacion, (agentes, visitadores, supervisores), desde, prev, inicio)
     print("Detalle cargado en Supabase (gestion y visita del mes).")
 
 

@@ -34,6 +34,7 @@ export default function Promesas({ corte, filtros }: Props) {
   const [sec, setSec] = useState<FiltrosSeccion>({ supervisor: [], gestor: [], top: 'Todas' })
   const [gestores, setGestores] = useState<string[]>([])
   const nombres = useNombres()
+  const [estPro, setEstPro] = useState<string[]>([])
   const { opciones } = useDatos()
 
   useEffect(() => {
@@ -42,30 +43,30 @@ export default function Promesas({ corte, filtros }: Props) {
 
   useEffect(() => {
     let vigente = true
-    datos.promesasResumen(corte, filtros, sec)
+    datos.promesasPorEstado(corte, filtros, sec, estPro)
       .then((r) => vigente && setResumen(r))
       .catch((e: Error) => vigente && setError(e.message))
     datos.pagadoPeriodo(corte, filtros, sec)
       .then((p) => vigente && setPagado(p))
       .catch((e: Error) => vigente && setError(e.message))
-    datos.promesasTabla(corte, MEDIDAS[medida], filtros, sec)
+    datos.promesasTabla(corte, MEDIDAS[medida], filtros, sec, estPro)
       .then((t) => vigente && setTabla(t))
       .catch((e: Error) => vigente && setError(e.message))
     return () => {
       vigente = false
     }
-  }, [corte, filtros, medida, sec])
+  }, [corte, filtros, medida, sec, estPro])
 
   useEffect(() => {
     let vigente = true
     setErrorSerie(null)
-    datos.promesasSerie(corte, filtros, sec)
+    datos.promesasSerie(corte, filtros, sec, estPro)
       .then((s) => vigente && setSerie(s))
       .catch((e: Error) => vigente && setErrorSerie(e.message))
     return () => {
       vigente = false
     }
-  }, [corte, filtros, sec])
+  }, [corte, filtros, sec, estPro])
 
   const filas = useMemo(() => {
     if (!tabla) return []
@@ -119,6 +120,8 @@ export default function Promesas({ corte, filtros }: Props) {
           formato={(v) => v || '(sin dato)'} onChange={(v) => setSec({ ...sec, supervisor: v })} />
         <MultiSelect etiqueta="Usuario asignado" opciones={gestores} valor={sec.gestor}
           formato={(v) => nombreDe(nombres, v)} onChange={(v) => setSec({ ...sec, gestor: v })} />
+        <MultiSelect etiqueta="Estado de promesa" opciones={["Cumplida", "Incumplida", "Pendiente"]} valor={estPro}
+          onChange={setEstPro} placeholder="Todas" />
         <SelectBox etiqueta="Cuentas Top" opciones={[
           { valor: 'Todas', etiqueta: 'Todas' },
           { valor: 'Solo Cuentas Top', etiqueta: 'Solo Cuentas Top' },
