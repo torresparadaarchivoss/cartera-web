@@ -19,7 +19,7 @@ import pandas as pd
 
 
 GESTION = ["credito", "fecha_actividad", "usuario", "accion", "resultado", "contacto", "rpc", "promesa",
-           "monto_promesa", "fecha_promesa", "prp", "promesa_catalogo", "gestionada"]
+           "monto_promesa", "fecha_promesa", "prp", "promesa_catalogo", "gestionada", "estado_promesa"]
 CLIENTE = ["credito", "ciudad", "nombre_mod", "fecha_renov", "nombre_deudor", "edad", "genero", "salario",
            "ubicacion", "profesion", "dire_trabajo", "saldopagare", "ruta_domicilio", "ruta_trabajo", "f_cierre"]
 UBICACION = ["credito", "fecha_visita", "visitador", "resultado", "latitud", "longitud"]
@@ -43,6 +43,7 @@ def preparar_gestion(g: pd.DataFrame) -> pd.DataFrame:
         "prp": pd.to_numeric(g["prp"], errors="coerce").fillna(0).astype(int),
         "promesa_catalogo": pd.to_numeric(g["promesa_catalogo"], errors="coerce").fillna(0).astype(int),
         "gestionada": pd.to_numeric(g["gestionada"], errors="coerce").fillna(0).astype(int),
+        "estado_promesa": g["estado_promesa"].fillna("").astype(str).str.strip() if "estado_promesa" in g else "",
     })
     return out.dropna(subset=["fecha_actividad"])[GESTION]
 

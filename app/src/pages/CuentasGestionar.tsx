@@ -92,6 +92,7 @@ export default function CuentasGestionar() {
   const [poblacion, setPoblacion] = useState<(typeof POBLACIONES)[number]>('Cartera activa en la fecha')
   const [movs, setMovs] = useState<string[]>([])
   const [segs, setSegs] = useState<string[]>([])
+  const [estPro, setEstPro] = useState<string[]>([])
   const [bIni, setBIni] = useState<string[]>([])
   const [bAct, setBAct] = useState<string[]>([])
   const [prios, setPrios] = useState<string[]>([])
@@ -245,6 +246,9 @@ export default function CuentasGestionar() {
     return clientes.filter((c) => ids.has(c.credito))
   }, [clientes, lista])
 
+  // Filtro de estado de promesa sobre la tabla de gestiones (y su Excel).
+  const gestVista = estPro.length ? gest.filter((g) => estPro.includes(g.estado_promesa ?? '')) : gest
+
   if (cargando) return <p className="vacio">Cargando…</p>
   if (error) return <div className="error-pantalla">No se pudieron cargar las cuentas: {error}</div>
   if (!cuentas || !corte || !fechaBase) return <p className="vacio">Cargando el listado…</p>
@@ -291,10 +295,10 @@ export default function CuentasGestionar() {
         : [[col.e, col.f(c)]]))),
       ...(esAdmin ? { 'Tipo de ruta domicilio': rutasDe(c.credito).dom, 'Tipo de ruta trabajo': rutasDe(c.credito).trab } : {}),
     }))
-    const hojaGest = gest.map((g) => ({
+    const hojaGest = gestVista.map((g) => ({
       Fecha: g.fecha_actividad.slice(0, 10), Crédito: g.credito, Agente: g.usuario, Acción: g.accion, Resultado: g.resultado,
       Contacto: g.contacto ? 'Sí' : 'No', RPC: g.rpc ? 'Sí' : 'No', Promesa: g.promesa ? 'Sí' : 'No',
-      'Monto prometido': g.monto_promesa, 'Fecha de promesa': g.fecha_promesa ?? '',
+      'Monto prometido': g.monto_promesa, 'Fecha de promesa': g.fecha_promesa ?? '', 'Estado de promesa': g.estado_promesa ?? '',
     }))
     const hojaVis = vis.map((v) => ({
       Fecha: v.fecha_visita.slice(0, 10), Crédito: v.credito, Visitador: v.visitador, Acción: v.accion, Resultado: v.resultado,
@@ -325,6 +329,7 @@ export default function CuentasGestionar() {
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
           <MultiSelect etiqueta="Clasificación" opciones={distintos(base.map((c) => c.movimiento))} valor={movs} onChange={setMovs} placeholder="Todas" />
+          <MultiSelect etiqueta="Estado de promesa (gestiones)" opciones={distintos(gest.map((g) => g.estado_promesa ?? ''))} valor={estPro} onChange={setEstPro} placeholder="Todos" />
           <MultiSelect etiqueta="Segmento" opciones={[...SEGMENTOS_CUENTAS]} valor={segs} onChange={setSegs} placeholder="Todos" />
           <MultiSelect etiqueta="Bucket inicial" opciones={distintos(base.map((c) => c.origen))} valor={bIni} onChange={setBIni} placeholder="Todos" />
           <MultiSelect etiqueta="Bucket actual" opciones={distintos(base.map((c) => c.destino))} valor={bAct} onChange={setBAct} placeholder="Todos" />
@@ -399,15 +404,15 @@ export default function CuentasGestionar() {
       </div>
 
       <div className="dc-tarjeta">
-        <Titulo texto={`Gestiones de estas cuentas (${entero(gest.length)})`} />
+        <Titulo texto={`Gestiones de estas cuentas (${entero(gestVista.length)})`} />
 <div className="ventana">        <table className="dc-tabla">
-          <thead><tr><th>Fecha</th><th>Crédito</th><th>Agente</th><th>Acción</th><th>Resultado</th><th>Contacto</th><th>RPC</th><th>Promesa</th><th>Monto prometido</th><th>Fecha de promesa</th></tr></thead>
+          <thead><tr><th>Fecha</th><th>Crédito</th><th>Agente</th><th>Acción</th><th>Resultado</th><th>Contacto</th><th>RPC</th><th>Promesa</th><th>Monto prometido</th><th>Fecha de promesa</th><th>Estado de promesa</th></tr></thead>
           <tbody>
-            {gest.map((g, i) => (
+            {gestVista.map((g, i) => (
               <tr key={i}>
                 <td>{fecha(g.fecha_actividad.slice(0, 10))}</td><td>{g.credito}</td><td>{g.usuario}</td><td>{g.accion}</td>
                 <td>{g.resultado}</td><td>{g.contacto ? 'Sí' : 'No'}</td><td>{g.rpc ? 'Sí' : 'No'}</td><td>{g.promesa ? 'Sí' : 'No'}</td>
-                <td>{dinero(g.monto_promesa)}</td><td>{g.fecha_promesa ? fecha(g.fecha_promesa) : '—'}</td>
+                <td>{dinero(g.monto_promesa)}</td><td>{g.fecha_promesa ? fecha(g.fecha_promesa) : '—'}</td><td>{g.estado_promesa || '—'}</td>
               </tr>
             ))}
           </tbody>

@@ -378,6 +378,7 @@ export interface GestionDetalle {
   promesa: number
   monto_promesa: number
   fecha_promesa: string | null
+  estado_promesa: string | null  // Cumplida, Pendiente… (catálogo de MCCOLLECT)
 }
 
 export interface VisitaDetalle {
@@ -405,7 +406,7 @@ async function porLotes<T>(creditos: string[], tabla: string, columnas: string, 
 
 export function gestionesDe(creditos: string[]): Promise<GestionDetalle[]> {
   return porLotes<GestionDetalle>(creditos, 'gestion',
-    'credito, fecha_actividad, usuario, accion, resultado, contacto, rpc, promesa, monto_promesa, fecha_promesa', 'fecha_actividad')
+    'credito, fecha_actividad, usuario, accion, resultado, contacto, rpc, promesa, monto_promesa, fecha_promesa, estado_promesa', 'fecha_actividad')
 }
 
 export function visitasDe(creditos: string[]): Promise<VisitaDetalle[]> {

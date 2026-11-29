@@ -84,7 +84,7 @@ export default function Promesas({ corte, filtros }: Props) {
     const v = resumen[e]
     return (
       <Kpi etiqueta={etiqueta} valor={dinero(v.monto)}
-        detalle={`${entero(v.cuentas)} cuentas · saldo ${dinero(v.saldo)}`} tono={tono} />
+        detalle={`${entero(v.cuentas)} cuentas · ${entero(v.promesas)} promesas · saldo ${dinero(v.saldo)}`} tono={tono} />
     )
   }
 
@@ -140,12 +140,12 @@ export default function Promesas({ corte, filtros }: Props) {
 
       {tabla && <Tabla
         titulo={`Promesas por bucket de inicio · ${medidaTexto} al ${fecha(corte)}`}
-        ayuda="Filas: bucket de inicio del mes (mora de referencia del loantape). Del bucket 0 solo las cuentas que hoy están en mora («0 (desmejora)»). % de cartera de las vigentes (en saldo) = saldo de las promesas activas ÷ saldo de la cartera del bucket al corte."
+        ayuda="Filas: bucket de inicio del mes (mora de referencia del loantape). Del bucket 0 solo las cuentas que hoy están en mora («0 (desmejora)»). % de cartera de las promesas activas (en saldo) = saldo de las promesas activas ÷ saldo de la cartera del bucket al corte."
         etiquetaFila="Bucket de inicio"
         cabeceras={[
           { etiqueta: 'Vencidas', formato: (x) => dinero(x) },
           { etiqueta: 'Promesas activas', formato: (x) => dinero(x) },
-          { etiqueta: '% de cartera de las vigentes (en saldo)', formato: (x) => pct(x) },
+          { etiqueta: '% de cartera de las promesas activas (en saldo)', formato: (x) => pct(x) },
         ]}
         filas={filas.map((f) => ({
           etiqueta: f.fila,
