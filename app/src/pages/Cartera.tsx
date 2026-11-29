@@ -19,7 +19,7 @@ const DIMENSIONES: { etiqueta: string; valor: Dimension }[] = [
 ]
 
 // Colores por bucket 0..6, del verde al vino (components/theme.py COLOR_BUCKET).
-const COLOR_BUCKET = ['#3fa04e', '#8cc43f', '#f2c94c', '#f4a63c', '#ee7d4f', '#d9534a', '#c82a59']
+const COLOR_BUCKET = ['#4B9D45', '#8cc43f', '#f2c94c', '#F2C20C', '#ee7d4f', '#d9534a', '#c82a59']
 const ORDEN_BUCKET = ['0', '1', '2', '3', '4', '5', '6', 'Legal', 'Sin mora']
 
 interface Fila {
@@ -147,7 +147,7 @@ export default function Cartera() {
     x: mostrar.map((f) => f.grupo),
     y: mostrar.map((f) => f.saldo),
     name: 'Saldo',
-    marker: { color: mostrar.map((f) => (dim === 'bucket' && /^\d$/.test(f.grupo) ? COLOR_BUCKET[Number(f.grupo)] : '#4f5bb8')) },
+    marker: { color: mostrar.map((f) => (dim === 'bucket' && /^\d$/.test(f.grupo) ? COLOR_BUCKET[Number(f.grupo)] : '#4B9D45')) },
   }]
 
   const lineas: Data[] = grupos.map((g) => {

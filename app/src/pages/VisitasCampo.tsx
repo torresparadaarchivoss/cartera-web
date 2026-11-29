@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { nombreDe, useNombres } from '../lib/nombres'
 import { useAuth } from '../lib/auth'
 import { useDatos } from '../lib/contexto'
 import * as datos from '../lib/datos'
@@ -17,7 +18,7 @@ import { kmTotal } from '../lib/kilometros'
 const PERIODOS = ['Acumulado del mes', 'Solo el día de seguimiento'] as const
 const TOP = ['Todas', 'Solo cuentas Top', 'Sin cuentas Top'] as const
 const COLOR_MOV: Record<string, string> = { Mejora: '#63BE7B', Mantiene: '#A3A8BD', Desmejora: '#F8696B', 'Sin registro': '#FFD966' }
-const COLORES = ['#4f5bb8', '#3fa04e', '#f89040', '#e25c52', '#88c038', '#aeb6ec', '#9C3352']
+const COLORES = ['#4B9D45', '#4B9D45', '#F5821F', '#e25c52', '#93BF02', '#9AA6C4', '#00A4E0']
 
 type Periodo = (typeof PERIODOS)[number]
 type TopOpc = (typeof TOP)[number]
@@ -41,6 +42,7 @@ function barrasH(xs: { etiqueta: string; n: number }[], color: string): Data[] {
 const layoutBarras: Partial<Layout> = { margin: { l: 8, r: 16, t: 16, b: 30 }, hovermode: 'closest', yaxis: { automargin: true } }
 
 export default function VisitasCampo() {
+  const nombres = useNombres()
   const { fecha: corte, fechaBase, filtros, cargando } = useDatos()
   const { perfil } = useAuth()
   const esAdmin = perfil?.es_admin === true
@@ -286,7 +288,7 @@ export default function VisitasCampo() {
           <Radios etiqueta="Periodo" opciones={[...PERIODOS]} valor={periodo} onChange={setPeriodo} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
-          <MultiSelect etiqueta="Visitador" opciones={visitadoresOpc} valor={visitadores} onChange={setVisitadores} placeholder="Todos los visitadores" />
+          <MultiSelect etiqueta="Visitador" opciones={visitadoresOpc} valor={visitadores} onChange={setVisitadores} formato={(v) => nombreDe(nombres, v)} placeholder="Todos los visitadores" />
           <MultiSelect etiqueta="Bucket de mora (día de la visita)" opciones={['0', '1', '2', '3', '4', '5', '6', 'Sin dato']} valor={buckets} onChange={setBuckets} placeholder="Todos los buckets" />
           <Radios etiqueta="Agrupar por" opciones={['Visitador', 'Supervisor'] as const} valor={agrupacion} onChange={setAgrupacion} />
           <SelectBox etiqueta="Cuentas Top" opciones={TOP.map((t) => ({ valor: t, etiqueta: t }))} valor={top} onChange={setTop} />
@@ -335,9 +337,9 @@ export default function VisitasCampo() {
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
-        <Grafico titulo="Resultados" data={barrasH(resultados, '#4f5bb8')} layout={layoutBarras} alto={320} />
-        <Grafico titulo="Causas de no pago" data={barrasH(causas, '#f89040')} layout={layoutBarras} alto={320} />
-        <Grafico titulo="Acciones realizadas" data={barrasH(acciones, '#3fa04e')} layout={layoutBarras} alto={320} />
+        <Grafico titulo="Resultados" data={barrasH(resultados, '#4B9D45')} layout={layoutBarras} alto={320} />
+        <Grafico titulo="Causas de no pago" data={barrasH(causas, '#F5821F')} layout={layoutBarras} alto={320} />
+        <Grafico titulo="Acciones realizadas" data={barrasH(acciones, '#4B9D45')} layout={layoutBarras} alto={320} />
       </div>
 
       {esAdmin && (
@@ -367,7 +369,7 @@ export default function VisitasCampo() {
             <tbody>
               {detalle.map((x, i) => (
                 <tr key={i}>
-                  <td>{fecha(x.fecha_visita.slice(0, 10))}</td><td>{x.credito}</td><td>{x.visitador}</td><td>{x.accion}</td>
+                  <td>{fecha(x.fecha_visita.slice(0, 10))}</td><td>{x.credito}</td><td>{nombreDe(nombres, x.visitador)}</td><td>{x.accion}</td>
                   <td>{x.resultado}</td><td>{x.causa_no_pago}</td><td>{x.parentesco}</td><td>{entero(x.num_fotos)}</td>
                   <td>{x.kilometros === null ? '—' : entero(x.kilometros)}</td>
                 </tr>

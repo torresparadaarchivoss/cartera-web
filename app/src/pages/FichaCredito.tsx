@@ -19,7 +19,7 @@ interface Evento {
 
 // Tipos de la línea de tiempo (modules/ficha_credito.EVENTOS).
 const EVENTOS: Record<string, string> = {
-  'Gestión sin contacto': '#8A8FA6', Contacto: '#4f5bb8', RPC: '#2D3A7C', Promesa: '#3FA04E', Pago: '#2E7D3C', Visita: '#F89040',
+  'Gestión sin contacto': '#8A8FA6', Contacto: '#4B9D45', RPC: '#06255B', Promesa: '#4B9D45', Pago: '#2E7D3C', Visita: '#F5821F',
 }
 
 function tipoGestion(g: GestionDetalle): string {
@@ -110,7 +110,7 @@ export default function FichaCredito() {
 
   const grafico: Data[] = hist.length ? [
     { type: 'scatter', mode: 'lines+markers', name: 'Saldo', x: hist.map((h) => h.f_reporte), y: hist.map((h) => h.saldo),
-      line: { color: '#4f5bb8', width: 2 }, marker: { size: 4 } },
+      line: { color: '#4B9D45', width: 2 }, marker: { size: 4 } },
     { type: 'scatter', mode: 'lines+markers', name: 'Días de mora', x: hist.map((h) => h.f_reporte), y: hist.map((h) => h.dias_mora),
       yaxis: 'y2', line: { color: '#e25c52', width: 2, dash: 'dot' }, marker: { size: 4 } },
   ] as unknown as Data[] : []

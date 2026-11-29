@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { nombreDe, useNombres } from '../lib/nombres'
 import { useDatos } from '../lib/contexto'
 import * as datos from '../lib/datos'
 import type { CuentaListado, GestionMes } from '../lib/datos'
@@ -17,8 +18,8 @@ const PERIODOS = ['Acumulado del mes', 'Solo el día de seguimiento'] as const
 const TOP = ['Todas', 'Solo cuentas Top', 'Sin cuentas Top'] as const
 const ORDEN_DIAS = ['0 a 3 días', '4 a 7 días', '8 a 15 días', 'Más de 15 días', 'Sin gestión en el mes'] as const
 const COLOR_PRIORIDAD: Record<string, string> = {
-  'Critico Sin Gestion': '#e25c52', 'Critico Sin Contacto': '#f89040', Riesgo: '#f5c451',
-  'Seguimiento Promesa': '#3fa04e', Normal: '#aeb6ec',
+  'Critico Sin Gestion': '#e25c52', 'Critico Sin Contacto': '#F5821F', Riesgo: '#F2C20C',
+  'Seguimiento Promesa': '#4B9D45', Normal: '#9AA6C4',
 }
 
 type Periodo = (typeof PERIODOS)[number]
@@ -86,6 +87,7 @@ const CABECERAS_AGENTE = [
 ]
 
 export default function GestionCobros() {
+  const nombres = useNombres()
   const { fecha: corte, fechaBase, filtros, cargando } = useDatos()
   const [periodo, setPeriodo] = useState<Periodo>(PERIODOS[0])
   const [top, setTop] = useState<TopOpc>('Todas')
@@ -217,7 +219,7 @@ export default function GestionCobros() {
     const pagado = pagoAgente(pagadoDe(xs))
     return [...valoresDe(r), pagado, r.monto ? pagado / r.monto : null]
   }
-  const filasAgente = agentes.map((a) => ({ etiqueta: a[0], valores: filaAgente(a) }))
+  const filasAgente = agentes.map((a) => ({ etiqueta: nombreDe(nombres, a[0]), valores: filaAgente(a) }))
   const pagadoTotal = pagoAgente(new Set(filtradas.map((g) => g.usuario.trim().toLowerCase())))
   const totalAgente = { etiqueta: 'Total', valores: [...valoresDe(k), pagadoTotal, k.monto ? pagadoTotal / k.monto : null] }
 
@@ -250,7 +252,7 @@ export default function GestionCobros() {
     customdata: etiquetasPrio.map((p) => prioridades.get(p)?.cuentas ?? 0),
     texttemplate: '%{label}<br>%{value:$,.0f}<br>%{customdata} cuentas',
     hovertemplate: '%{label}: %{value:$,.0f} · %{customdata} cuentas<extra></extra>',
-    marker: { colors: etiquetasPrio.map((p) => COLOR_PRIORIDAD[p] ?? '#aeb6ec'), line: { color: '#ffffff', width: 2 } },
+    marker: { colors: etiquetasPrio.map((p) => COLOR_PRIORIDAD[p] ?? '#9AA6C4'), line: { color: '#ffffff', width: 2 } },
   } as unknown as Data]
 
   const dsg = new Map<string, { cuentas: number; saldo: number }>(ORDEN_DIAS.map((o) => [o, { cuentas: 0, saldo: 0 }]))
@@ -259,7 +261,7 @@ export default function GestionCobros() {
     x.cuentas += 1
     x.saldo += c.saldo_dia
   }
-  const colorDias = ['#3fa04e', '#88c038', '#f5c451', '#f89040', '#e25c52']
+  const colorDias = ['#4B9D45', '#93BF02', '#F2C20C', '#F5821F', '#e25c52']
 
   const cruce = (etiqueta: string, campo: (c: CuentaListado) => string) => {
     const m = new Map<string, { cuentas: number; saldo: number }>()
@@ -323,10 +325,10 @@ export default function GestionCobros() {
       {top20.length > 0 && (
         <Grafico titulo="Volumen y efectividad por agente (20 primeros)"
           data={[
-            { type: 'bar', name: 'Gestiones', x: top20.map((t) => t.n), y: top20.map((t) => t.r.gestiones), marker: { color: '#aeb6ec' } },
-            { type: 'bar', name: 'Contactos', x: top20.map((t) => t.n), y: top20.map((t) => t.r.contactos), marker: { color: '#4f5bb8' } },
-            { type: 'bar', name: 'RPC', x: top20.map((t) => t.n), y: top20.map((t) => t.r.rpc), marker: { color: '#f5c451' } },
-            { type: 'bar', name: 'Promesas', x: top20.map((t) => t.n), y: top20.map((t) => t.r.promesas), marker: { color: '#3fa04e' } },
+            { type: 'bar', name: 'Gestiones', x: top20.map((t) => t.n), y: top20.map((t) => t.r.gestiones), marker: { color: '#9AA6C4' } },
+            { type: 'bar', name: 'Contactos', x: top20.map((t) => t.n), y: top20.map((t) => t.r.contactos), marker: { color: '#4B9D45' } },
+            { type: 'bar', name: 'RPC', x: top20.map((t) => t.n), y: top20.map((t) => t.r.rpc), marker: { color: '#F2C20C' } },
+            { type: 'bar', name: 'Promesas', x: top20.map((t) => t.n), y: top20.map((t) => t.r.promesas), marker: { color: '#4B9D45' } },
           ]}
           layout={{ barmode: 'group', hovermode: 'x unified', xaxis: { type: 'category' } } as Partial<Layout>} />
       )}
@@ -334,10 +336,10 @@ export default function GestionCobros() {
       {periodo === PERIODOS[0] && dias.length > 0 && (
         <Grafico titulo="Gestiones diarias"
           data={[
-            { type: 'bar', name: 'Gestiones', x: dias, y: dias.map((d) => porDia.get(d)!.gestiones), marker: { color: '#aeb6ec' } },
-            { type: 'scatter', mode: 'lines+markers', name: 'Contactos', x: dias, y: dias.map((d) => porDia.get(d)!.contactos), line: { color: '#4f5bb8' } },
-            { type: 'scatter', mode: 'lines+markers', name: 'RPC', x: dias, y: dias.map((d) => porDia.get(d)!.rpc), line: { color: '#f5c451' } },
-            { type: 'scatter', mode: 'lines+markers', name: 'Promesas', x: dias, y: dias.map((d) => porDia.get(d)!.promesas), line: { color: '#3fa04e' } },
+            { type: 'bar', name: 'Gestiones', x: dias, y: dias.map((d) => porDia.get(d)!.gestiones), marker: { color: '#9AA6C4' } },
+            { type: 'scatter', mode: 'lines+markers', name: 'Contactos', x: dias, y: dias.map((d) => porDia.get(d)!.contactos), line: { color: '#4B9D45' } },
+            { type: 'scatter', mode: 'lines+markers', name: 'RPC', x: dias, y: dias.map((d) => porDia.get(d)!.rpc), line: { color: '#F2C20C' } },
+            { type: 'scatter', mode: 'lines+markers', name: 'Promesas', x: dias, y: dias.map((d) => porDia.get(d)!.promesas), line: { color: '#4B9D45' } },
           ]}
           layout={{ hovermode: 'x unified', yaxis: { rangemode: 'tozero' } } as Partial<Layout>} />
       )}

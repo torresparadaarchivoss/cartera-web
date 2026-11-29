@@ -89,9 +89,9 @@ export default function CoreografiasGestion() {
   const semanas = [...new Set(filtrados.map((x) => x.semana ?? ''))].filter(Boolean).sort()
   const porSemana = semanas.map((s) => co.fila(filtrados.filter((x) => x.semana === s)))
   const grafico: Data[] = [
-    { type: 'bar', name: 'Episodios', x: semanas.map((s) => fecha(s)), y: porSemana.map((f) => f.episodios), marker: { color: '#aeb6ec' } } as unknown as Data,
+    { type: 'bar', name: 'Episodios', x: semanas.map((s) => fecha(s)), y: porSemana.map((f) => f.episodios), marker: { color: '#9AA6C4' } } as unknown as Data,
     { type: 'scatter', mode: 'lines+markers', name: '% coreografía', x: semanas.map((s) => fecha(s)),
-      y: porSemana.map((f) => f.pasos.coreografia), yaxis: 'y2', line: { color: '#1f2a66', width: 2 } } as unknown as Data,
+      y: porSemana.map((f) => f.pasos.coreografia), yaxis: 'y2', line: { color: '#06255B', width: 2 } } as unknown as Data,
   ]
 
   const fuera = filtrados.filter((x) => x.coreografia === co.NO_CUMPLE || (x.estado === co.ABIERTO && x.alerta_sin_gestion))

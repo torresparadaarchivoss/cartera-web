@@ -10,13 +10,14 @@ import { MultiSelect, Radios, SelectBox } from '../components/Selectores'
 import { useAuth } from '../lib/auth'
 import { descargarExcel, type Hoja } from '../lib/exportar'
 import { RUTAS, tipoRuta } from '../lib/rutas'
+import { nombreDe, useNombres } from '../lib/nombres'
 import type { Data } from 'plotly.js'
 
 // Cuentas a gestionar (modules/cuentas.py). El mapa de visitas y los datos del cliente solo se cargan para
 // administradores generales; la base lo restringe con RLS (es_super_admin), esta pantalla solo los oculta.
 // El mapa completo de visitas va en Visitas de campo (pendiente).
 
-const COLORES_VISITADOR = ['#4f5bb8', '#3fa04e', '#f89040', '#e25c52', '#88c038', '#aeb6ec', '#9C3352']
+const COLORES_VISITADOR = ['#4B9D45', '#4B9D45', '#F5821F', '#e25c52', '#93BF02', '#9AA6C4', '#00A4E0']
 
 const ESTRATEGIAS = ['Prioridad de cobranza', 'Cuentas Top'] as const
 const POBLACIONES = ['Cohorte congelada', 'Cartera activa en la fecha'] as const
@@ -93,6 +94,7 @@ export default function CuentasGestionar() {
   const [movs, setMovs] = useState<string[]>([])
   const [segs, setSegs] = useState<string[]>([])
   const [estPro, setEstPro] = useState<string[]>([])
+  const nombres = useNombres()
   const [bIni, setBIni] = useState<string[]>([])
   const [bAct, setBAct] = useState<string[]>([])
   const [prios, setPrios] = useState<string[]>([])
@@ -296,12 +298,12 @@ export default function CuentasGestionar() {
       ...(esAdmin ? { 'Tipo de ruta domicilio': rutasDe(c.credito).dom, 'Tipo de ruta trabajo': rutasDe(c.credito).trab } : {}),
     }))
     const hojaGest = gestVista.map((g) => ({
-      Fecha: g.fecha_actividad.slice(0, 10), Crédito: g.credito, Agente: g.usuario, Acción: g.accion, Resultado: g.resultado,
+      Fecha: g.fecha_actividad.slice(0, 10), Crédito: g.credito, Agente: nombreDe(nombres, g.usuario), Acción: g.accion, Resultado: g.resultado,
       Contacto: g.contacto ? 'Sí' : 'No', RPC: g.rpc ? 'Sí' : 'No', Promesa: g.promesa ? 'Sí' : 'No',
       'Monto prometido': g.monto_promesa, 'Fecha de promesa': g.fecha_promesa ?? '', 'Estado de promesa': g.estado_promesa ?? '',
     }))
     const hojaVis = vis.map((v) => ({
-      Fecha: v.fecha_visita.slice(0, 10), Crédito: v.credito, Visitador: v.visitador, Acción: v.accion, Resultado: v.resultado,
+      Fecha: v.fecha_visita.slice(0, 10), Crédito: v.credito, Visitador: nombreDe(nombres, v.visitador), Acción: v.accion, Resultado: v.resultado,
       'Causa de no pago': v.causa_no_pago, Parentesco: v.parentesco, Fotos: v.num_fotos, Km: v.kilometros ?? '',
     }))
     const hojas: Hoja[] = [{ nombre: 'Cuentas', filas: hojaCuentas }, { nombre: 'Gestiones', filas: hojaGest }, { nombre: 'Visitas', filas: hojaVis }]
@@ -410,7 +412,7 @@ export default function CuentasGestionar() {
           <tbody>
             {gestVista.map((g, i) => (
               <tr key={i}>
-                <td>{fecha(g.fecha_actividad.slice(0, 10))}</td><td>{g.credito}</td><td>{g.usuario}</td><td>{g.accion}</td>
+                <td>{fecha(g.fecha_actividad.slice(0, 10))}</td><td>{g.credito}</td><td>{nombreDe(nombres, g.usuario)}</td><td>{g.accion}</td>
                 <td>{g.resultado}</td><td>{g.contacto ? 'Sí' : 'No'}</td><td>{g.rpc ? 'Sí' : 'No'}</td><td>{g.promesa ? 'Sí' : 'No'}</td>
                 <td>{dinero(g.monto_promesa)}</td><td>{g.fecha_promesa ? fecha(g.fecha_promesa) : '—'}</td><td>{g.estado_promesa || '—'}</td>
               </tr>
@@ -461,7 +463,7 @@ export default function CuentasGestionar() {
           <tbody>
             {vis.map((v, i) => (
               <tr key={i}>
-                <td>{fecha(v.fecha_visita.slice(0, 10))}</td><td>{v.credito}</td><td>{v.visitador}</td><td>{v.accion}</td>
+                <td>{fecha(v.fecha_visita.slice(0, 10))}</td><td>{v.credito}</td><td>{nombreDe(nombres, v.visitador)}</td><td>{v.accion}</td>
                 <td>{v.resultado}</td><td>{v.causa_no_pago}</td><td>{v.parentesco}</td><td>{entero(v.num_fotos)}</td>
                 <td>{v.kilometros === null ? '—' : entero(v.kilometros)}</td>
               </tr>

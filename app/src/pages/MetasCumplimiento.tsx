@@ -132,7 +132,7 @@ export default function MetasCumplimiento() {
   const etapasCuentas = ['Cuentas gestionadas', 'Con contacto', 'Con RPC', 'Con promesa']
   const valoresCuentas = [contar(gEmbudo, (g) => g.gestionada === 1), contar(gEmbudo, (g) => g.contacto === 1),
     contar(gEmbudo, (g) => g.rpc === 1), contar(gEmbudo, (g) => g.promesa_catalogo === 1)]
-  const colores = ['#2D3A7C', '#4F5BB8', '#F5B544', '#3FA04E']
+  const colores = ['#06255B', '#4B9D45', '#F2C20C', '#4B9D45']
   const embudoFig = (etapas: string[], valores: number[]): Data[] => [{
     type: 'funnel', y: etapas, x: valores, textinfo: 'value+percent initial', marker: { color: colores },
   } as unknown as Data]
@@ -232,7 +232,7 @@ export default function MetasCumplimiento() {
                         <td style={mes !== null && porcentajeDia ? { background: ESC[met.semaforoCon(mes, UMBRAL_VERDE, UMBRAL_AMARILLO) ?? ''] } : {}}>
                           {porcentajeDia ? (mes === null ? '—' : pct(mes, 0)) : entero(rSum)}
                         </td>
-                        <td style={{ color: res === 'Cumple' ? '#3FA04E' : res === 'No cumple' ? '#E25C52' : '#9AA4AF', fontWeight: 700 }}>{res}</td>
+                        <td style={{ color: res === 'Cumple' ? '#4B9D45' : res === 'No cumple' ? '#E25C52' : '#9AA4AF', fontWeight: 700 }}>{res}</td>
                       </tr>
                     )
                   })}
@@ -387,7 +387,7 @@ export default function MetasCumplimiento() {
             type: 'bar', orientation: 'h',
             y: conGrafico.map((f) => f.nombre),
             x: conGrafico.map((f) => f.cumplimiento ?? 0),
-            marker: { color: conGrafico.map((f) => (f.semaforo ? PUNTO_SEM[f.semaforo] : '#aeb6ec')) },
+            marker: { color: conGrafico.map((f) => (f.semaforo ? PUNTO_SEM[f.semaforo] : '#9AA6C4')) },
             hovertemplate: '%{y}: %{x:.1%}<extra></extra>',
           } as unknown as Data]}
           layout={{ xaxis: { tickformat: '.0%' }, margin: { l: 180, r: 16, t: 16, b: 40 } } as Partial<Layout>} />

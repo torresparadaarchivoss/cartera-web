@@ -137,13 +137,13 @@ export default function Recuperacion() {
   const grafico = filas.filter((f) => f.fila !== 'Total')
   const dataBarras: Data[] = [{
     type: 'bar', x: grafico.map((f) => f.fila), y: grafico.map((f) => f.pagado), name: 'Pagado',
-    marker: { color: grafico.map((f) => (f.fila === 'Legal' ? TONOS.info : '#3f4da8')) },
+    marker: { color: grafico.map((f) => (f.fila === 'Legal' ? TONOS.info : '#06255B')) },
   } as Data]
   const dataDias: Data[] = [
     { type: 'bar', x: dias.map((d) => d.fecha), y: dias.map((d) => d.pagado_dia), name: 'Pagado en el día',
-      marker: { color: '#4f5bb8' } } as Data,
+      marker: { color: '#4B9D45' } } as Data,
     { type: 'scatter', mode: 'lines', x: dias.map((d) => d.fecha), y: dias.map((d) => d.pagado_acum),
-      name: 'Pagado acumulado', yaxis: 'y2', line: { color: '#3fa04e', width: 2.4 } } as Data,
+      name: 'Pagado acumulado', yaxis: 'y2', line: { color: '#4B9D45', width: 2.4 } } as Data,
   ]
 
   const columnas: { etiqueta: string; clave: keyof Fila; formato: (x: number | null) => string; semaforo?: boolean }[] = [

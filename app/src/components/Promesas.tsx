@@ -5,6 +5,7 @@ import type { Filtros, FiltrosSeccion, PromesasResumen, FilaPromesaTabla, PuntoP
 import { useDatos } from '../lib/contexto'
 import { dinero, entero, fecha, pct } from '../lib/formato'
 import { FilaKpi, Grafico, Kpi, Nota, Tabla, Titulo } from './Bloques'
+import { nombreDe, useNombres } from '../lib/nombres'
 import { MultiSelect, SelectBox } from './Selectores'
 
 // Sección Promesas de Resumen gerencial (services/promesas.py): filtros propios (supervisor, usuario asignado y
@@ -32,6 +33,7 @@ export default function Promesas({ corte, filtros }: Props) {
   const [pagado, setPagado] = useState<number | null>(null)
   const [sec, setSec] = useState<FiltrosSeccion>({ supervisor: [], gestor: [], top: 'Todas' })
   const [gestores, setGestores] = useState<string[]>([])
+  const nombres = useNombres()
   const { opciones } = useDatos()
 
   useEffect(() => {
@@ -94,7 +96,7 @@ export default function Promesas({ corte, filtros }: Props) {
       x: (serie ?? []).map((p) => p.fecha),
       y: (serie ?? []).map((p) => p.promesas_dia),
       name: 'Promesas del día',
-      marker: { color: '#aeb6ec' },
+      marker: { color: '#9AA6C4' },
     } as Data,
     {
       type: 'scatter',
@@ -103,7 +105,7 @@ export default function Promesas({ corte, filtros }: Props) {
       y: (serie ?? []).map((p) => (medida === 'Saldo del crédito' ? p.vig_saldo : p.vig_monto)),
       name: `Promesas activas (${medidaTexto})`,
       yaxis: 'y2',
-      line: { color: '#202050', width: 2.2 },
+      line: { color: '#06255B', width: 2.2 },
       marker: { size: 4 },
     } as Data,
   ]
@@ -116,7 +118,7 @@ export default function Promesas({ corte, filtros }: Props) {
         <MultiSelect etiqueta="Supervisor" opciones={opciones?.supervisor ?? []} valor={sec.supervisor}
           formato={(v) => v || '(sin dato)'} onChange={(v) => setSec({ ...sec, supervisor: v })} />
         <MultiSelect etiqueta="Usuario asignado" opciones={gestores} valor={sec.gestor}
-          onChange={(v) => setSec({ ...sec, gestor: v })} />
+          formato={(v) => nombreDe(nombres, v)} onChange={(v) => setSec({ ...sec, gestor: v })} />
         <SelectBox etiqueta="Cuentas Top" opciones={[
           { valor: 'Todas', etiqueta: 'Todas' },
           { valor: 'Solo Cuentas Top', etiqueta: 'Solo Cuentas Top' },

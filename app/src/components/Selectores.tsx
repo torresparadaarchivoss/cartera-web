@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { Ayuda } from './Bloques'
 
 // Widgets con el aspecto de Streamlit (multiselect y selectbox del tema de components/theme.py).
@@ -9,11 +10,13 @@ interface Base {
   ayuda?: string
 }
 
-function useCerrarAfuera(ref: React.RefObject<HTMLDivElement | null>, abierto: boolean, cerrar: () => void) {
+// La lista se dibuja en document.body (portal): un clic dentro de ella no cuenta como clic fuera.
+function useCerrarAfuera(ref: RefObject<HTMLDivElement | null>, abierto: boolean, cerrar: () => void, lista?: RefObject<HTMLElement | null>) {
   useEffect(() => {
     if (!abierto) return
     const fuera = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) cerrar()
+      const dentro = (ref.current?.contains(e.target as Node) ?? false) || (lista?.current?.contains(e.target as Node) ?? false)
+      if (!dentro) cerrar()
     }
     const tecla = (e: KeyboardEvent) => e.key === 'Escape' && cerrar()
     document.addEventListener('mousedown', fuera)
@@ -22,7 +25,28 @@ function useCerrarAfuera(ref: React.RefObject<HTMLDivElement | null>, abierto: b
       document.removeEventListener('mousedown', fuera)
       document.removeEventListener('keydown', tecla)
     }
-  }, [abierto, ref, cerrar])
+  }, [abierto, ref, cerrar, lista])
+}
+
+// Posición fija de la lista bajo la caja: así no la corta el panel lateral ni ningún contenedor con desplazamiento.
+function usePosicion(cajaRef: RefObject<HTMLDivElement | null>, abierto: boolean): CSSProperties {
+  const [pos, setPos] = useState<CSSProperties>({})
+  useLayoutEffect(() => {
+    if (!abierto) return
+    const medir = () => {
+      const r = cajaRef.current?.getBoundingClientRect()
+      if (!r) return
+      setPos({ position: 'fixed', top: r.bottom + 4, left: r.left, width: r.width, zIndex: 1000 })
+    }
+    medir()
+    window.addEventListener('scroll', medir, true)
+    window.addEventListener('resize', medir)
+    return () => {
+      window.removeEventListener('scroll', medir, true)
+      window.removeEventListener('resize', medir)
+    }
+  }, [abierto, cajaRef])
+  return pos
 }
 
 export function MultiSelect({ etiqueta, ayuda, opciones, valor, onChange, formato, placeholder = 'Todos' }: Base & {
@@ -35,8 +59,11 @@ export function MultiSelect({ etiqueta, ayuda, opciones, valor, onChange, format
   const [abierto, setAbierto] = useState(false)
   const [texto, setTexto] = useState('')
   const ref = useRef<HTMLDivElement>(null)
+  const caja = useRef<HTMLDivElement>(null)
+  const lista = useRef<HTMLUListElement>(null)
   const cerrar = () => { setAbierto(false); setTexto('') }
-  useCerrarAfuera(ref, abierto, cerrar)
+  useCerrarAfuera(ref, abierto, cerrar, lista)
+  const pos = usePosicion(caja, abierto)
   const nombre = (v: string) => (formato ? formato(v) : v || '(sin dato)')
   const filtradas = useMemo(
     () => opciones.filter((o) => nombre(o).toLowerCase().includes(texto.toLowerCase())),
@@ -49,7 +76,7 @@ export function MultiSelect({ etiqueta, ayuda, opciones, valor, onChange, format
     <div className="st-campo" ref={ref}>
       <div className="st-etiqueta">{etiqueta}{ayuda && <Ayuda texto={ayuda} />}</div>
       <div className="st-wrap">
-      <div className={`st-caja${abierto ? ' abierta' : ''}`} onClick={() => setAbierto(true)}>
+      <div ref={caja} className={`st-caja${abierto ? ' abierta' : ''}`} onClick={() => setAbierto(true)}>
         {valor.length === 0 && !abierto && <span className="st-placeholder">{placeholder}</span>}
         {valor.map((v) => (
           <span key={v} className="st-chip">
@@ -67,8 +94,8 @@ export function MultiSelect({ etiqueta, ayuda, opciones, valor, onChange, format
         />
         <span className="st-flecha">▾</span>
       </div>
-      {abierto && (
-        <ul className="st-lista" role="listbox" aria-multiselectable="true">
+      {abierto && createPortal(
+        <ul ref={lista} className="st-lista" style={pos} role="listbox" aria-multiselectable="true">
           {filtradas.length === 0 && <li className="st-vacio">Sin coincidencias</li>}
           {filtradas.map((o) => {
             const sel = valor.includes(o)
@@ -80,7 +107,8 @@ export function MultiSelect({ etiqueta, ayuda, opciones, valor, onChange, format
               </li>
             )
           })}
-        </ul>
+        </ul>,
+        document.body,
       )}
       </div>
     </div>
@@ -94,21 +122,24 @@ export function SelectBox<T extends string>({ etiqueta, ayuda, opciones, valor, 
 }) {
   const [abierto, setAbierto] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
+  const caja = useRef<HTMLDivElement>(null)
+  const lista = useRef<HTMLUListElement>(null)
   const cerrar = () => setAbierto(false)
-  useCerrarAfuera(ref, abierto, cerrar)
+  useCerrarAfuera(ref, abierto, cerrar, lista)
+  const pos = usePosicion(caja, abierto)
   const actual = opciones.find((o) => o.valor === valor)?.etiqueta ?? ''
   return (
     <div className="st-campo" ref={ref}>
       <div className="st-etiqueta">{etiqueta}{ayuda && <Ayuda texto={ayuda} />}</div>
       <div className="st-wrap">
-      <div className={`st-caja${abierto ? ' abierta' : ''}`} onClick={() => setAbierto(!abierto)} role="combobox"
+      <div ref={caja} className={`st-caja${abierto ? ' abierta' : ''}`} onClick={() => setAbierto(!abierto)} role="combobox"
         aria-expanded={abierto} tabIndex={0}
         onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setAbierto(!abierto) } }}>
         <span className="st-valor">{actual}</span>
         <span className="st-flecha">▾</span>
       </div>
-      {abierto && (
-        <ul className="st-lista" role="listbox">
+      {abierto && createPortal(
+        <ul ref={lista} className="st-lista" style={pos} role="listbox">
           {opciones.map((o) => (
             <li key={o.valor} role="option" aria-selected={o.valor === valor}
               className={o.valor === valor ? 'sel' : undefined}
@@ -116,7 +147,8 @@ export function SelectBox<T extends string>({ etiqueta, ayuda, opciones, valor, 
               {o.etiqueta}
             </li>
           ))}
-        </ul>
+        </ul>,
+        document.body,
       )}
       </div>
     </div>

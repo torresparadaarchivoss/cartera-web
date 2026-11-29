@@ -5,6 +5,7 @@ import type { CreditoLegal, MetasRecuperacion } from '../lib/datos'
 import { dinero, entero, fecha, pct } from '../lib/formato'
 import { FilaKpi, Grafico, Kpi, Nota, Titulo } from './Bloques'
 import { MultiSelect } from './Selectores'
+import { nombreDe, useNombres } from '../lib/nombres'
 import { estiloCumpl, PUNTO_SEM, UMBRAL_AMARILLO, UMBRAL_VERDE } from '../lib/prorrateo'
 import {
   COMPROBANTES, ORDEN_CANAL, SIN_ASIGNAR, SIN_CANAL, comprobanteDe, tablaAgente, tablaCanal,
@@ -71,11 +72,11 @@ export default function RecaudoLegal({ corte, fechaBase, factor }: { corte: stri
 
   const dataCanal: Data[] = [
     { type: 'bar', x: canal.filas.map((f) => f.clave), y: canal.filas.map((f) => f.recaudo), name: 'Recaudo',
-      marker: { color: '#3f4da8' } } as Data,
+      marker: { color: '#06255B' } } as Data,
     { type: 'bar', x: canal.filas.map((f) => f.clave), y: canal.filas.map((f) => f.metaFecha ?? 0),
-      name: 'Meta a la fecha', marker: { color: '#aeb6ec' } } as Data,
+      name: 'Meta a la fecha', marker: { color: '#9AA6C4' } } as Data,
     { type: 'bar', x: canal.filas.map((f) => f.clave), y: canal.filas.map((f) => f.metaMes ?? 0),
-      name: 'Meta del mes', marker: { color: '#202050' } } as Data,
+      name: 'Meta del mes', marker: { color: '#06255B' } } as Data,
   ]
 
   return (
@@ -169,10 +170,11 @@ function TablaLegal({ filas, total }: { filas: FilaLegal[]; total: FilaLegal }) 
 }
 
 function TablaAgente({ mes, filas, total }: { mes: string; filas: FilaAgente[]; total: FilaAgente }) {
+  const nombres = useNombres()
   const punto = (s: FilaAgente['semaforo']) => (s ? <span style={{ color: PUNTO_SEM[s], fontSize: '1.15em' }}>●</span> : '')
   const fila = (f: FilaAgente, clase?: string) => (
     <tr key={f.agente} className={clase}>
-      <td>{f.agente}</td>
+      <td>{f.agente === 'Total' ? f.agente : nombreDe(nombres, f.agente)}</td>
       <td>{f.canal}</td>
       <td>{dinero(f.meta, 2)}</td>
       <td>{dinero(f.recuperado, 2)}</td>

@@ -100,8 +100,8 @@ export default function EvolucionCohorte() {
   const bucketsOrden = [...BUCKETS]
   const porBucketIni = bucketsOrden.map((b) => t.salida.find((f) => f.origen === b))
   const barrasIniAct: Data[] = [
-    { type: 'bar', name: 'Inicial', x: bucketsOrden, y: porBucketIni.map((f) => f?.saldoIni ?? 0), marker: { color: '#4f5bb8' } } as unknown as Data,
-    { type: 'bar', name: 'Actual', x: bucketsOrden, y: porBucketIni.map((f) => f?.saldoAct ?? 0), marker: { color: '#aeb6ec' } } as unknown as Data,
+    { type: 'bar', name: 'Inicial', x: bucketsOrden, y: porBucketIni.map((f) => f?.saldoIni ?? 0), marker: { color: '#4B9D45' } } as unknown as Data,
+    { type: 'bar', name: 'Actual', x: bucketsOrden, y: porBucketIni.map((f) => f?.saldoAct ?? 0), marker: { color: '#9AA6C4' } } as unknown as Data,
   ]
   const movPct: Data[] = MOVS.filter((m) => m !== 'Sin registro').map((m) => ({
     type: 'bar', name: m, x: bucketsOrden,

@@ -184,8 +184,8 @@ export default function RollRates() {
   ]
 
   const barras: Data[] = [
-    { type: 'bar', x: [...ORIGENES], y: ORIGENES.map((o) => porOrigen.get(o)?.saldoBase ?? 0), name: 'Saldo base', marker: { color: '#3f4da8' } } as Data,
-    { type: 'bar', x: [...ORIGENES], y: ORIGENES.map((o) => porOrigen.get(o)?.saldoObs ?? 0), name: 'Saldo observado', marker: { color: '#aeb6ec' } } as Data,
+    { type: 'bar', x: [...ORIGENES], y: ORIGENES.map((o) => porOrigen.get(o)?.saldoBase ?? 0), name: 'Saldo base', marker: { color: '#06255B' } } as Data,
+    { type: 'bar', x: [...ORIGENES], y: ORIGENES.map((o) => porOrigen.get(o)?.saldoObs ?? 0), name: 'Saldo observado', marker: { color: '#9AA6C4' } } as Data,
   ]
 
   return (
