@@ -321,3 +321,30 @@ table.dc-tabla thead th { position: sticky; top: 56px; background: #fff; z-index
 
 /* Nota informativa larga: solo el ícono, el texto sale en el tooltip */
 .dc-nota-tip { display: inline-flex; margin: 0 0 6px; }
+
+/* Administración: diseño propio (solo afecta a la página .adm) */
+.adm { font-family: 'Inter Tight', 'Nunito Sans', system-ui, sans-serif; color: #333740; display: grid; gap: 14px; }
+.adm-encabezado h1 { margin: 0; font-size: 1.6rem; color: #06255B; letter-spacing: -0.01em; }
+.adm-encabezado p { margin: 4px 0 0; color: #5B6170; font-size: 0.92rem; }
+.adm-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px; background: #F2F4F7; border-radius: 12px; width: fit-content; max-width: 100%; }
+.adm-tabs button { border: none; background: transparent; padding: 7px 14px; border-radius: 9px; font: inherit; font-size: 0.88rem; color: #5B6170; cursor: pointer; }
+.adm-tabs button:hover { color: #06255B; }
+.adm-tabs button.activa { background: #fff; color: #06255B; font-weight: 600; box-shadow: 0 1px 3px rgba(6, 37, 91, 0.12); }
+.adm-aviso { background: #EAF5E8; color: #2F6E2A; border: 1px solid #CDE7C8; border-radius: 10px; padding: 8px 12px; font-size: 0.9rem; }
+.adm .dc-tarjeta { background: #fff; border: 1px solid #E6E9F0; border-radius: 14px; padding: 16px 18px; margin: 0; box-shadow: 0 1px 2px rgba(6, 37, 91, 0.04); }
+.adm .dc-tarjeta h3 { font-size: 1rem; color: #06255B; margin: 0 0 10px; }
+.adm label { font-size: 0.82rem; color: #5B6170; font-weight: 500; }
+.adm input:not([type='checkbox']):not([type='radio']), .adm select {
+  height: 36px; padding: 0 10px; border: 1px solid #D9DDE7; border-radius: 8px; background: #fff;
+  font: inherit; font-size: 0.9rem; color: #333740; box-sizing: border-box;
+}
+.adm input:focus, .adm select:focus { outline: none; border-color: #4B9D45; box-shadow: 0 0 0 3px rgba(75, 157, 69, 0.15); }
+.adm .dc-tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.88rem; }
+.adm .dc-tabla th { position: sticky; top: 0; background: #F7F8FB; color: #5B6170; font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; text-align: left; padding: 9px 10px; border-bottom: 1px solid #E6E9F0; }
+.adm .dc-tabla td { padding: 8px 10px; border-bottom: 1px solid #F0F2F6; vertical-align: middle; }
+.adm .dc-tabla tbody tr:hover td { background: #F7FBF6; }
+.adm .boton { height: 36px; padding: 0 14px; border-radius: 8px; border: none; background: #4B9D45; color: #fff; font: inherit; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
+.adm .boton:hover { background: #3E8639; }
+.adm .boton:disabled { background: #C9D9C6; cursor: default; }
+.adm .boton.secundario { background: #fff; color: #06255B; border: 1px solid #D9DDE7; }
+.adm .boton.secundario:hover { background: #F2F4F7; }

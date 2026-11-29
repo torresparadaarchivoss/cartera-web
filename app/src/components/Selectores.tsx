@@ -36,7 +36,16 @@ function usePosicion(cajaRef: RefObject<HTMLDivElement | null>, abierto: boolean
     const medir = () => {
       const r = cajaRef.current?.getBoundingClientRect()
       if (!r) return
-      setPos({ position: 'fixed', top: r.bottom + 4, left: r.left, width: r.width, zIndex: 1000 })
+      // Ancho de la caja, pero nunca menos de 220 px; si no hay espacio abajo, la lista se abre hacia arriba.
+      const ancho = Math.min(Math.max(r.width, 220), window.innerWidth - r.left - 8)
+      const alto = 300
+      const abajo = window.innerHeight - r.bottom
+      const arriba = r.top
+      const hacia_arriba = abajo < alto && arriba > abajo
+      const base = { position: 'fixed' as const, left: Math.max(8, r.left), width: ancho, right: 'auto', zIndex: 1000 }
+      setPos(hacia_arriba
+        ? { ...base, bottom: window.innerHeight - r.top + 4, top: 'auto', maxHeight: Math.min(alto, arriba - 12) }
+        : { ...base, top: r.bottom + 4, bottom: 'auto', maxHeight: Math.min(alto, abajo - 12) })
     }
     medir()
     window.addEventListener('scroll', medir, true)

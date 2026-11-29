@@ -4,7 +4,7 @@ import ParametrosAdmin from '../components/ParametrosAdmin'
 import { useDatos } from '../lib/contexto'
 import * as adm from '../lib/administracion'
 import type { Asignacion, Asueto, MetaBucket, MetaUsuario, TipoUsuario, Usuario } from '../lib/administracion'
-import { Nota, Titulo, Ayuda } from '../components/Bloques'
+import { Titulo, Ayuda } from '../components/Bloques'
 import { Radios } from '../components/Selectores'
 
 // Administración (modules/admin.py). Solo administradores generales: la base también lo exige (RLS).
@@ -81,15 +81,20 @@ export default function Administracion() {
   if (!usuarios || !asig) return <p className="vacio">Cargando la administración…</p>
 
   return (
-    <>
-      <h1 style={{ marginBottom: 6 }}>Administración</h1>
-      <p className="dc-desc">
-        Usuarios, asignaciones mensuales, metas y parámetros. Cada cambio queda guardado con la fecha de la base.
-      </p>
-      <div className="dc-tarjeta">
-        <Radios etiqueta="Sección" opciones={[...SECCIONES]} valor={seccion} onChange={(s) => { setAviso(null); setSeccion(s) }} />
-      </div>
-      {aviso && <Nota texto={aviso} />}
+    <div className="adm">
+      <header className="adm-encabezado">
+        <div>
+          <h1>Administración</h1>
+          <p>Usuarios, asignaciones, metas y parámetros. Cada cambio queda guardado con la fecha de la base.</p>
+        </div>
+      </header>
+      <nav className="adm-tabs" aria-label="Secciones de administración">
+        {SECCIONES.map((s) => (
+          <button key={s} type="button" className={s === seccion ? 'activa' : undefined}
+            onClick={() => { setAviso(null); setSeccion(s) }}>{s}</button>
+        ))}
+      </nav>
+      {aviso && <div className="adm-aviso">{aviso}</div>}
       {seccion === 'Usuarios' && <SeccionUsuarios usuarios={usuarios} onGuardado={(m) => { setAviso(m); cargarBase() }} />}
       {seccion === 'Asignación' && periodo && (
         <SeccionAsignacion periodo={periodo} usuarios={usuarios} asig={asig}
@@ -104,7 +109,7 @@ export default function Administracion() {
       )}
       {seccion === 'Parámetros' && periodo && <ParametrosAdmin periodo={periodo} onGuardado={(m) => setAviso(m)} />}
       {seccion === 'Asuetos y presupuesto FPD' && <SeccionAsuetos onGuardado={(m) => setAviso(m)} />}
-    </>
+    </div>
   )
 }
 
