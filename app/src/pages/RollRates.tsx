@@ -4,7 +4,7 @@ import { useDatos } from '../lib/contexto'
 import * as datos from '../lib/datos'
 import type { CeldaRoll } from '../lib/datos'
 import { dinero, entero, fecha, pct } from '../lib/formato'
-import { FilaKpi, Grafico, Kpi, Nota, Titulo, TONOS } from '../components/Bloques'
+import { FilaKpi, Grafico, Kpi, Nota, Titulo, TONOS, Ayuda } from '../components/Bloques'
 import { TablaEvolucion } from '../components/TablaEvolucion'
 import { Radios } from '../components/Selectores'
 import { evolucion } from '../lib/evolucion'
@@ -185,7 +185,7 @@ export default function RollRates() {
 
   const barras: Data[] = [
     { type: 'bar', x: [...ORIGENES], y: ORIGENES.map((o) => porOrigen.get(o)?.saldoBase ?? 0), name: 'Saldo base', marker: { color: '#06255B' } } as Data,
-    { type: 'bar', x: [...ORIGENES], y: ORIGENES.map((o) => porOrigen.get(o)?.saldoObs ?? 0), name: 'Saldo observado', marker: { color: '#9AA6C4' } } as Data,
+    { type: 'bar', x: [...ORIGENES], y: ORIGENES.map((o) => porOrigen.get(o)?.saldoObs ?? 0), name: 'Saldo observado', marker: { color: '#93BF02' } } as Data,
   ]
 
   return (
@@ -230,9 +230,9 @@ export default function RollRates() {
                 { ...f.mejora, noAplica: f.bucket === '0' },
               ])}
             />
-            <p style={{ fontSize: 12, marginTop: 8 }}>
+            <div className="dc-nota-tip"><Ayuda texto="
               Filas: bucket inicial. Porcentajes sobre el total de la fila (incluye «Sin registro»). «—» en mejora del bucket 0 y deterioro del bucket 6.
-            </p>
+            " /></div>
           </>
         ) : (
           <>
@@ -256,10 +256,10 @@ export default function RollRates() {
                 ))}
               </tbody>
             </table>
-            <p style={{ fontSize: 12, marginTop: 8 }}>
+            <div className="dc-nota-tip"><Ayuda texto="
               Filas: bucket inicial. Columnas: bucket en la fecha de seguimiento. Verde mejora, gris permanece, rojo deteriora,
               amarillo sin registro. En % cada fila suma 100 %. Saldo observado usa el color del saldo base.
-            </p>
+            " /></div>
           </>
         )}
       </div>
@@ -289,9 +289,9 @@ export default function RollRates() {
             </tr>
           </tbody>
         </table>
-        <p style={{ fontSize: 12, marginTop: 8 }}>
+        <div className="dc-nota-tip"><Ayuda texto="
           Porcentajes sobre el saldo base. «—» en mejora del bucket 0 y deterioro del bucket 6: no aplica.
-        </p>
+        " /></div>
       </div>
 
       <Grafico titulo="Saldo base y saldo observado por bucket inicial" alto={320} data={barras}

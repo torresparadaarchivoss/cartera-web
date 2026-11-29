@@ -97,7 +97,7 @@ export default function Promesas({ corte, filtros }: Props) {
       x: (serie ?? []).map((p) => p.fecha),
       y: (serie ?? []).map((p) => p.promesas_dia),
       name: 'Promesas del día',
-      marker: { color: '#9AA6C4' },
+      marker: { color: '#93BF02' },
     } as Data,
     {
       type: 'scatter',

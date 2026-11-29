@@ -76,6 +76,8 @@ export function FilaKpi({ children }: { children: ReactNode }) {
 
 export function Nota({ texto, tipo = 'info' }: { texto: string; tipo?: 'info' | 'alerta' | 'error' }) {
   const tono = tipo === 'error' ? TONOS.malo : tipo === 'alerta' ? TONOS.alerta : TONOS.info
+  // Las notas informativas largas van en un tooltip (ícono «?»); las de alerta siempre se ven.
+  if (tipo === 'info' && texto.length > 70) return <div className="dc-nota-tip"><Ayuda texto={texto} /></div>
   return <div className="dc-nota" style={{ ['--tono' as string]: tono }}>{texto}</div>
 }
 
@@ -134,7 +136,7 @@ export function Grafico({ titulo, data, layout, alto = 340 }: {
           paper_bgcolor: '#ffffff',
           plot_bgcolor: '#ffffff',
           font: { family: "'Nunito Sans', 'Segoe UI', system-ui, sans-serif", color: '#06255B', size: 12 },
-          colorway: ['#4B9D45', '#06255B', '#F5821F', '#00A4E0', '#93BF02', '#F2C20C', '#9AA6C4'],
+          colorway: ['#4B9D45', '#F5821F', '#00A4E0', '#93BF02', '#F2C20C', '#06255B'],
           margin: { l: 64, r: 16, t: 36, b: 40 },
           legend: { orientation: 'h', y: -0.18, x: 0 },
           hovermode: 'x unified',

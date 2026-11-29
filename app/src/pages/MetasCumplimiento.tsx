@@ -5,7 +5,7 @@ import * as adm from '../lib/administracion'
 import type { Asignacion, MetaUsuario, Usuario } from '../lib/administracion'
 import { CELDA_SEM, PESOS_DIAS, PUNTO_SEM, factorProrrateo } from '../lib/prorrateo'
 import { dinero, entero, fecha, pct } from '../lib/formato'
-import { FilaKpi, Grafico, Kpi, Nota, Plot, Titulo } from '../components/Bloques'
+import { FilaKpi, Grafico, Kpi, Nota, Plot, Titulo, Ayuda } from '../components/Bloques'
 import { Radios, SelectBox } from '../components/Selectores'
 import * as met from '../lib/metas'
 import { ordenarPorTramo } from '../lib/metas'
@@ -380,14 +380,14 @@ export default function MetasCumplimiento() {
               ))}
             </tbody>
           </table>
-          <p style={{ fontSize: 12 }}>Promedio del cumplimiento de los indicadores con meta (tope 200 % por indicador).</p>
+          <div className="dc-nota-tip"><Ayuda texto="Promedio del cumplimiento de los indicadores con meta (tope 200 % por indicador)." /></div>
         </div>
         <Grafico titulo={`Cumplimiento · ${ind.etiqueta}`} alto={Math.min(560, 80 + 24 * conGrafico.length)}
           data={[{
             type: 'bar', orientation: 'h',
             y: conGrafico.map((f) => f.nombre),
             x: conGrafico.map((f) => f.cumplimiento ?? 0),
-            marker: { color: conGrafico.map((f) => (f.semaforo ? PUNTO_SEM[f.semaforo] : '#9AA6C4')) },
+            marker: { color: conGrafico.map((f) => (f.semaforo ? PUNTO_SEM[f.semaforo] : '#93BF02')) },
             hovertemplate: '%{y}: %{x:.1%}<extra></extra>',
           } as unknown as Data]}
           layout={{ xaxis: { tickformat: '.0%' }, margin: { l: 180, r: 16, t: 16, b: 40 } } as Partial<Layout>} />

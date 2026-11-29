@@ -4,7 +4,7 @@ import { useDatos } from '../lib/contexto'
 import * as datos from '../lib/datos'
 import type { CuentaListado, GestionMes } from '../lib/datos'
 import { dinero, entero, fecha, pct } from '../lib/formato'
-import { FilaKpi, Grafico, Kpi, Nota, Plot, Tabla, Titulo } from '../components/Bloques'
+import { FilaKpi, Grafico, Kpi, Nota, Plot, Tabla, Titulo, Ayuda } from '../components/Bloques'
 import { Radios, SelectBox } from '../components/Selectores'
 import type { Data, Layout } from 'plotly.js'
 import * as adm from '../lib/administracion'
@@ -19,7 +19,7 @@ const TOP = ['Todas', 'Solo cuentas Top', 'Sin cuentas Top'] as const
 const ORDEN_DIAS = ['0 a 3 días', '4 a 7 días', '8 a 15 días', 'Más de 15 días', 'Sin gestión en el mes'] as const
 const COLOR_PRIORIDAD: Record<string, string> = {
   'Critico Sin Gestion': '#e25c52', 'Critico Sin Contacto': '#F5821F', Riesgo: '#F2C20C',
-  'Seguimiento Promesa': '#4B9D45', Normal: '#9AA6C4',
+  'Seguimiento Promesa': '#4B9D45', Normal: '#93BF02',
 }
 
 type Periodo = (typeof PERIODOS)[number]
@@ -252,7 +252,7 @@ export default function GestionCobros() {
     customdata: etiquetasPrio.map((p) => prioridades.get(p)?.cuentas ?? 0),
     texttemplate: '%{label}<br>%{value:$,.0f}<br>%{customdata} cuentas',
     hovertemplate: '%{label}: %{value:$,.0f} · %{customdata} cuentas<extra></extra>',
-    marker: { colors: etiquetasPrio.map((p) => COLOR_PRIORIDAD[p] ?? '#9AA6C4'), line: { color: '#ffffff', width: 2 } },
+    marker: { colors: etiquetasPrio.map((p) => COLOR_PRIORIDAD[p] ?? '#93BF02'), line: { color: '#ffffff', width: 2 } },
   } as unknown as Data]
 
   const dsg = new Map<string, { cuentas: number; saldo: number }>(ORDEN_DIAS.map((o) => [o, { cuentas: 0, saldo: 0 }]))
@@ -320,12 +320,12 @@ export default function GestionCobros() {
 
       <Tabla titulo={`Productividad por agente`} etiquetaFila="Agente" cabeceras={CABECERAS_AGENTE}
         filas={filasAgente} total={totalAgente} />
-      <p style={{ fontSize: 12, marginTop: -8 }}>% contacto y % RPC sobre gestiones; % promesa sobre RPC.</p>
+      <div className="dc-nota-tip"><Ayuda texto="% contacto y % RPC sobre gestiones; % promesa sobre RPC." /></div>
 
       {top20.length > 0 && (
         <Grafico titulo="Volumen y efectividad por agente (20 primeros)"
           data={[
-            { type: 'bar', name: 'Gestiones', x: top20.map((t) => t.n), y: top20.map((t) => t.r.gestiones), marker: { color: '#9AA6C4' } },
+            { type: 'bar', name: 'Gestiones', x: top20.map((t) => t.n), y: top20.map((t) => t.r.gestiones), marker: { color: '#93BF02' } },
             { type: 'bar', name: 'Contactos', x: top20.map((t) => t.n), y: top20.map((t) => t.r.contactos), marker: { color: '#4B9D45' } },
             { type: 'bar', name: 'RPC', x: top20.map((t) => t.n), y: top20.map((t) => t.r.rpc), marker: { color: '#F2C20C' } },
             { type: 'bar', name: 'Promesas', x: top20.map((t) => t.n), y: top20.map((t) => t.r.promesas), marker: { color: '#4B9D45' } },
@@ -336,7 +336,7 @@ export default function GestionCobros() {
       {periodo === PERIODOS[0] && dias.length > 0 && (
         <Grafico titulo="Gestiones diarias"
           data={[
-            { type: 'bar', name: 'Gestiones', x: dias, y: dias.map((d) => porDia.get(d)!.gestiones), marker: { color: '#9AA6C4' } },
+            { type: 'bar', name: 'Gestiones', x: dias, y: dias.map((d) => porDia.get(d)!.gestiones), marker: { color: '#93BF02' } },
             { type: 'scatter', mode: 'lines+markers', name: 'Contactos', x: dias, y: dias.map((d) => porDia.get(d)!.contactos), line: { color: '#4B9D45' } },
             { type: 'scatter', mode: 'lines+markers', name: 'RPC', x: dias, y: dias.map((d) => porDia.get(d)!.rpc), line: { color: '#F2C20C' } },
             { type: 'scatter', mode: 'lines+markers', name: 'Promesas', x: dias, y: dias.map((d) => porDia.get(d)!.promesas), line: { color: '#4B9D45' } },
@@ -345,7 +345,7 @@ export default function GestionCobros() {
       )}
 
       <Titulo texto={`Priorización de cuentas activas al ${fecha(corte)}`} />
-      <p style={{ fontSize: 12, marginTop: -4 }}>Estado acumulado del mes. El detalle de cada cuenta está en Cuentas a gestionar.</p>
+      <div className="dc-nota-tip"><Ayuda texto="Estado acumulado del mes. El detalle de cada cuenta está en Cuentas a gestionar." /></div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
         <div className="dc-tarjeta">
           <Titulo texto="Prioridad (saldo)" />

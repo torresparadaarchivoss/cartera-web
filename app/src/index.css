@@ -318,3 +318,6 @@ table.dc-tabla thead th { position: sticky; top: 56px; background: #fff; z-index
 .desplazable { overflow: auto; }
 .desplazable table.dc-tabla thead th { top: 0; }
 .barra-sup { position: sticky; top: 0; z-index: 10; }
+
+/* Nota informativa larga: solo el ícono, el texto sale en el tooltip */
+.dc-nota-tip { display: inline-flex; margin: 0 0 6px; }

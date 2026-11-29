@@ -5,7 +5,7 @@ import { useDatos } from '../lib/contexto'
 import * as datos from '../lib/datos'
 import type { CuentaListado, UbicacionDetalle, VisitaDetalle } from '../lib/datos'
 import { dinero, entero, fecha, pct } from '../lib/formato'
-import { FilaKpi, Grafico, Kpi, Nota, Plot, Tabla, Titulo } from '../components/Bloques'
+import { FilaKpi, Grafico, Kpi, Nota, Plot, Tabla, Titulo, Ayuda } from '../components/Bloques'
 import { MultiSelect, Radios, SelectBox } from '../components/Selectores'
 import type { Data, Layout } from 'plotly.js'
 import { descargarExcel } from '../lib/exportar'
@@ -18,7 +18,7 @@ import { kmTotal } from '../lib/kilometros'
 const PERIODOS = ['Acumulado del mes', 'Solo el día de seguimiento'] as const
 const TOP = ['Todas', 'Solo cuentas Top', 'Sin cuentas Top'] as const
 const COLOR_MOV: Record<string, string> = { Mejora: '#63BE7B', Mantiene: '#A3A8BD', Desmejora: '#F8696B', 'Sin registro': '#FFD966' }
-const COLORES = ['#4B9D45', '#4B9D45', '#F5821F', '#e25c52', '#93BF02', '#9AA6C4', '#00A4E0']
+const COLORES = ['#4B9D45', '#4B9D45', '#F5821F', '#e25c52', '#93BF02', '#93BF02', '#00A4E0']
 
 type Periodo = (typeof PERIODOS)[number]
 type TopOpc = (typeof TOP)[number]
@@ -352,7 +352,7 @@ export default function VisitasCampo() {
           ) : (
             <p style={{ fontSize: 13 }}>Ninguna visita con coordenadas válidas en este filtro.</p>
           )}
-          <p style={{ fontSize: 12, marginTop: 8 }}>Solo visitas con coordenadas dentro de El Salvador.</p>
+          <div className="dc-nota-tip"><Ayuda texto="Solo visitas con coordenadas dentro de El Salvador." /></div>
         </div>
       )}
 
@@ -377,7 +377,7 @@ export default function VisitasCampo() {
             </tbody>
           </table>
         </div>
-        <p style={{ fontSize: 12 }}>Pendiente en la base: bucket de mora del día de la visita, saldo visitado, supervisor y comentarios libres.</p>
+        <div className="dc-nota-tip"><Ayuda texto="Pendiente en la base: bucket de mora del día de la visita, saldo visitado, supervisor y comentarios libres." /></div>
       </div>
     </>
   )

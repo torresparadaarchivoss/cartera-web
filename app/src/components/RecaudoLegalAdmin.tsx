@@ -3,7 +3,7 @@ import * as adm from '../lib/administracion'
 import type { Usuario } from '../lib/administracion'
 import * as datos from '../lib/datos'
 import { CANALES_LEGAL } from '../lib/datos'
-import { Nota, Titulo } from './Bloques'
+import { Nota, Titulo, Ayuda } from './Bloques'
 
 // Recaudo legal en Administración (modules/admin._tab_recaudo_legal): canal por gestor, meta individual y meta por canal.
 
@@ -114,10 +114,10 @@ export default function RecaudoLegalAdmin({ periodo, corte, usuarios, onGuardado
     <>
       <div className="dc-tarjeta">
         <Titulo texto={`Canal y meta por gestor · ${periodo}`} />
-        <p style={{ fontSize: 12 }}>
+        <div className="dc-nota-tip"><Ayuda texto="
           Canal de cada gestor de la cartera legal (JUR). Un mes sin cambios hereda el último registrado («Viene de»). Meta
           individual: monto del mes de cada gestor.
-        </p>
+        " /></div>
         {origen && <Nota tipo="alerta" texto={`Metas precargadas con las de ${origen}. Revisa y guarda para aplicarlas a ${periodo}.`} />}
         <div className="ventana" style={{ maxHeight: 420 }}>
           <table className="dc-tabla">
@@ -150,7 +150,7 @@ export default function RecaudoLegalAdmin({ periodo, corte, usuarios, onGuardado
 
       <div className="dc-tarjeta">
         <Titulo texto="Meta por canal" />
-        <p style={{ fontSize: 12 }}>La meta de un canal es la suma de las metas individuales de sus gestores; si ninguno tiene, se usa la meta del canal.</p>
+        <div className="dc-nota-tip"><Ayuda texto="La meta de un canal es la suma de las metas individuales de sus gestores; si ninguno tiene, se usa la meta del canal." /></div>
         <table className="dc-tabla">
           <thead><tr><th>Canal</th><th>Suma de metas individuales</th><th>Meta del canal ($)</th><th>Meta que se usa</th></tr></thead>
           <tbody>

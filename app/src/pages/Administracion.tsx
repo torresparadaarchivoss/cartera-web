@@ -4,7 +4,7 @@ import ParametrosAdmin from '../components/ParametrosAdmin'
 import { useDatos } from '../lib/contexto'
 import * as adm from '../lib/administracion'
 import type { Asignacion, Asueto, MetaBucket, MetaUsuario, TipoUsuario, Usuario } from '../lib/administracion'
-import { Nota, Titulo } from '../components/Bloques'
+import { Nota, Titulo, Ayuda } from '../components/Bloques'
 import { Radios } from '../components/Selectores'
 
 // Administración (modules/admin.py). Solo administradores generales: la base también lo exige (RLS).
@@ -180,7 +180,7 @@ function SeccionUsuarios({ usuarios, onGuardado }: { usuarios: Usuario[]; onGuar
         )}
         <button className="boton" onClick={agregar} disabled={!nuevo.usuario.trim()}>Agregar usuario</button>
       </div>
-      <p style={{ fontSize: 12 }}>Los usuarios que aparecen en la actividad del mes se dan de alta solos. Aquí se agregan los que no tienen actividad todavía.</p>
+      <div className="dc-nota-tip"><Ayuda texto="Los usuarios que aparecen en la actividad del mes se dan de alta solos. Aquí se agregan los que no tienen actividad todavía." /></div>
     </div>
   )
 }
@@ -231,10 +231,10 @@ function SeccionAsignacion({ periodo, usuarios, asig, onGuardado }: {
   return (
     <div className="dc-tarjeta">
       <Titulo texto={`Asignación de ${periodo}`} />
-      <p style={{ fontSize: 12 }}>
+      <div className="dc-nota-tip"><Ayuda texto="
         Supervisor y equipo (Administrativa o Legal) de cada usuario. Si un mes no tiene registro se usa el del último mes
         registrado («Viene de»). Al guardar solo se escriben las filas que cambiaste.
-      </p>
+      " /></div>
       <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 8 }}>
         <Radios etiqueta="Tipo" opciones={['agente', 'visitador'] as TipoUsuario[]} valor={tipo} onChange={setTipo} />
         <button className="boton" onClick={guardar} disabled={Object.keys(borrador).length === 0}>Guardar asignación</button>
@@ -337,10 +337,10 @@ function SeccionMetasUsuario({ periodo, usuarios, asig, onGuardado }: {
   return (
     <div className="dc-tarjeta">
       <Titulo texto={`Metas por usuario · ${periodo}`} />
-      <p style={{ fontSize: 12 }}>
+      <div className="dc-nota-tip"><Ayuda texto="
         Celda vacía = sin meta. Borra una celda para quitar la meta. Las metas de gestión y PRP diarias (día hábil y
         sábado) son las del consolidado de PRP.
-      </p>
+      " /></div>
       <div style={{ display: 'flex', gap: 16, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 8 }}>
         <Radios etiqueta="Tipo" opciones={['agente', 'visitador'] as TipoUsuario[]} valor={tipo} onChange={(t) => { setBorrador({}); setTipo(t) }} />
         <label style={{ fontSize: 13 }}>
@@ -437,9 +437,9 @@ function SeccionMetasBucket({ periodo, onGuardado }: { periodo: string; onGuarda
   return (
     <div className="dc-tarjeta">
       <Titulo texto={`Metas por bucket · ${periodo}`} />
-      <p style={{ fontSize: 12 }}>
+      <div className="dc-nota-tip"><Ayuda texto="
         Porcentajes de 0 a 100. No aplica: mejora en bucket 0, desmejora en bucket 6. Recuperación en dólares por bucket.
-      </p>
+      " /></div>
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
         <button className="boton" onClick={copiar}>Copiar desde {mesAnterior(periodo)}</button>
         <button className="boton" onClick={guardar} disabled={Object.keys(borrador).length === 0}>Guardar metas por bucket</button>
@@ -533,7 +533,7 @@ function SeccionAsuetos({ onGuardado }: { onGuardado: (m: string) => void }) {
     <>
       <div className="dc-tarjeta">
         <Titulo texto="Asuetos" />
-        <p style={{ fontSize: 12 }}>Días sin hábil: no cuentan para el prorrateo de metas ni para los días de gestión.</p>
+        <div className="dc-nota-tip"><Ayuda texto="Días sin hábil: no cuentan para el prorrateo de metas ni para los días de gestión." /></div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap', marginBottom: 8 }}>
           <div className="st-campo"><div className="st-etiqueta">Fecha</div>
             <input type="date" value={nuevoFecha} onChange={(e) => setNuevoFecha(e.target.value)} /></div>
@@ -553,7 +553,7 @@ function SeccionAsuetos({ onGuardado }: { onGuardado: (m: string) => void }) {
       </div>
       <div className="dc-tarjeta">
         <Titulo texto="Presupuesto FPD por cosecha" />
-        <p style={{ fontSize: 12 }}>Tasa máxima sobre el saldo pagaré (0,045 = 4,5 %), por mes de la primera cuota.</p>
+        <div className="dc-nota-tip"><Ayuda texto="Tasa máxima sobre el saldo pagaré (0,045 = 4,5 %), por mes de la primera cuota." /></div>
         <table className="dc-tabla">
           <thead><tr><th>Mes</th><th>Tasa máxima</th></tr></thead>
           <tbody>

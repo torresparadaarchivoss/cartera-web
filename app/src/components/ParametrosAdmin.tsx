@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import * as adm from '../lib/administracion'
 import { TASA_DMT_DEFECTO, TASA_EFECTIVA_DEFECTO, GENERALES_DEFECTO, CATEGORIAS } from '../lib/comisiones'
-import { Nota, Titulo } from './Bloques'
+import { Nota, Titulo, Ayuda } from './Bloques'
 
 // Parámetros de comisión y de coreografía por mes (Administración → Parámetros). Un mes sin valores muestra los de
 // fábrica (los del tablero); al guardar, se escriben solo los valores que cambian.
@@ -80,9 +80,9 @@ export default function ParametrosAdmin({ periodo, onGuardado }: { periodo: stri
       <Nota texto={`Parámetros de ${periodo}. Un mes sin valores guardados usa los de fábrica (los del tablero).`} />
       <div className="dc-tarjeta">
         <Titulo texto="Comisión de motorizados (tasas y topes)" />
-        <p style={{ fontSize: 12 }}>
+        <div className="dc-nota-tip"><Ayuda texto="
           Tasas por due de inicio de mes (fracción): efectiva y DMT. Los valores mostrados son los del mes o los de fábrica.
-        </p>
+        " /></div>
         <table className="dc-tabla">
           <thead><tr><th>Due de inicio de mes</th><th>Tasa efectiva</th><th>Tasa DMT</th></tr></thead>
           <tbody>

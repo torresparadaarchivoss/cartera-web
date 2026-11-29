@@ -3,7 +3,7 @@ import type { Data } from 'plotly.js'
 import * as datos from '../lib/datos'
 import type { CreditoLegal, MetasRecuperacion } from '../lib/datos'
 import { dinero, entero, fecha, pct } from '../lib/formato'
-import { FilaKpi, Grafico, Kpi, Nota, Titulo } from './Bloques'
+import { FilaKpi, Grafico, Kpi, Nota, Titulo, Ayuda } from './Bloques'
 import { MultiSelect } from './Selectores'
 import { nombreDe, useNombres } from '../lib/nombres'
 import { estiloCumpl, PUNTO_SEM, UMBRAL_AMARILLO, UMBRAL_VERDE } from '../lib/prorrateo'
@@ -74,7 +74,7 @@ export default function RecaudoLegal({ corte, fechaBase, factor }: { corte: stri
     { type: 'bar', x: canal.filas.map((f) => f.clave), y: canal.filas.map((f) => f.recaudo), name: 'Recaudo',
       marker: { color: '#06255B' } } as Data,
     { type: 'bar', x: canal.filas.map((f) => f.clave), y: canal.filas.map((f) => f.metaFecha ?? 0),
-      name: 'Meta a la fecha', marker: { color: '#9AA6C4' } } as Data,
+      name: 'Meta a la fecha', marker: { color: '#93BF02' } } as Data,
     { type: 'bar', x: canal.filas.map((f) => f.clave), y: canal.filas.map((f) => f.metaMes ?? 0),
       name: 'Meta del mes', marker: { color: '#06255B' } } as Data,
   ]
@@ -118,9 +118,9 @@ export default function RecaudoLegal({ corte, fechaBase, factor }: { corte: stri
             placeholder="Todos los comprobantes" />
         </div>
         <TablaAgente mes={mes} filas={agente.filas} total={agente.total} />
-        <p style={{ fontSize: 12, marginTop: 8 }}>
+        <div className="dc-nota-tip"><Ayuda texto="
           Meta: la individual del mes (Administración → Recaudo legal). Faltante = meta − recuperado.
-        </p>
+        " /></div>
       </div>
 
       <Grafico titulo="Recaudo legal contra meta por canal" alto={320} data={dataCanal}

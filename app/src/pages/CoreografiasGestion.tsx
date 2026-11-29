@@ -4,7 +4,7 @@ import * as datos from '../lib/datos'
 import type { CoreoEpisodio, CoreoFpdFila } from '../lib/datos'
 import * as adm from '../lib/administracion'
 import { dinero, entero, fecha, pct } from '../lib/formato'
-import { FilaKpi, Kpi, Nota, Plot, Tabla, Titulo } from '../components/Bloques'
+import { FilaKpi, Kpi, Nota, Plot, Tabla, Titulo, Ayuda } from '../components/Bloques'
 import { MultiSelect, SelectBox } from '../components/Selectores'
 import { descargarExcel } from '../lib/exportar'
 import * as co from '../lib/coreografias'
@@ -89,7 +89,7 @@ export default function CoreografiasGestion() {
   const semanas = [...new Set(filtrados.map((x) => x.semana ?? ''))].filter(Boolean).sort()
   const porSemana = semanas.map((s) => co.fila(filtrados.filter((x) => x.semana === s)))
   const grafico: Data[] = [
-    { type: 'bar', name: 'Episodios', x: semanas.map((s) => fecha(s)), y: porSemana.map((f) => f.episodios), marker: { color: '#9AA6C4' } } as unknown as Data,
+    { type: 'bar', name: 'Episodios', x: semanas.map((s) => fecha(s)), y: porSemana.map((f) => f.episodios), marker: { color: '#93BF02' } } as unknown as Data,
     { type: 'scatter', mode: 'lines+markers', name: '% coreografía', x: semanas.map((s) => fecha(s)),
       y: porSemana.map((f) => f.pasos.coreografia), yaxis: 'y2', line: { color: '#06255B', width: 2 } } as unknown as Data,
   ]
@@ -156,7 +156,7 @@ export default function CoreografiasGestion() {
         filas={filasDesglose}
         total={{ etiqueta: 'Total', valores: [total.episodios, total.saldo, total.pasos.coreografia, total.pasos.paso_gestion_d1,
           total.pasos.paso_visita, total.pasos.paso_promesa_pago, total.pctRecuperados, total.alertas] }} />
-      <p style={{ fontSize: 12, marginTop: -8 }}>Total recalculado sobre todos los episodios. % = cumple ÷ (cumple + no cumple); los pendientes y los motivos no entran.</p>
+      <div className="dc-nota-tip"><Ayuda texto="Total recalculado sobre todos los episodios. % = cumple ÷ (cumple + no cumple); los pendientes y los motivos no entran." /></div>
 
       <Tabla titulo="Estado de cada paso (episodios)" etiquetaFila="Paso"
         cabeceras={[{ etiqueta: 'Cumple', formato: entero }, { etiqueta: 'No cumple', formato: entero }, { etiqueta: 'Pendiente', formato: entero }]}
@@ -233,7 +233,7 @@ export default function CoreografiasGestion() {
       {gestiones && (
         <div className="dc-tarjeta">
           <Titulo texto="Productividad por gestor · Call Center y campo" />
-          <p style={{ fontSize: 12 }}>Campo: usuarios con rol visitador (sus gestiones de McCollect). Call Center: el resto. Episodios y cumplimiento: los episodios de los que es gestor asignado.</p>
+          <div className="dc-nota-tip"><Ayuda texto="Campo: usuarios con rol visitador (sus gestiones de McCollect). Call Center: el resto. Episodios y cumplimiento: los episodios de los que es gestor asignado." /></div>
           <div className="ventana">
             <table className="dc-tabla">
               <thead><tr><th>Usuario</th><th>Canal</th><th>Gestiones</th><th>Contactos</th><th>RPC</th><th>PRP</th><th>Episodios</th><th>% coreografía</th></tr></thead>
@@ -276,7 +276,7 @@ export default function CoreografiasGestion() {
             })}
           </tbody>
         </table>
-        <p style={{ fontSize: 12 }}>Urgente: vencida sin recuperar. Visitar hoy y Llamar hoy: abierta dentro del plazo. Sin acción hoy: abierta sin alerta.</p>
+        <div className="dc-nota-tip"><Ayuda texto="Urgente: vencida sin recuperar. Visitar hoy y Llamar hoy: abierta dentro del plazo. Sin acción hoy: abierta sin alerta." /></div>
       </div>
 
       <div className="dc-tarjeta">
@@ -284,7 +284,7 @@ export default function CoreografiasGestion() {
           <Titulo texto={`Episodios fuera de coreografía (${entero(fuera.length)})`} />
           <button className="boton" onClick={descargarTodo}>Descargar Excel</button>
         </div>
-        <p style={{ fontSize: 12 }}>No cumplen algún paso, o siguen abiertos con la alerta de días sin gestión.</p>
+        <div className="dc-nota-tip"><Ayuda texto="No cumplen algún paso, o siguen abiertos con la alerta de días sin gestión." /></div>
         <div className="ventana">
           <table className="dc-tabla">
             <thead>
@@ -307,10 +307,10 @@ export default function CoreografiasGestion() {
 
       <div className="dc-tarjeta">
         <Titulo texto={`FPD · cosecha ${periodo}${fechaMedida ? ` · medido al ${fecha(fechaMedida)}` : ''}`} />
-        <p style={{ fontSize: 12 }}>
+        <div className="dc-nota-tip"><Ayuda texto="
           Cosecha renovada el mes anterior con primera cuota en este mes, sin restructurados. Tasa FPD = monto del pagaré de las
           FPD ÷ monto del pagaré de las que ciclaron. Cumplimiento = presupuesto ÷ tasa real (meta 100 %, tope 200 %).
-        </p>
+        " /></div>
         {fpdFiltrado.length === 0 ? <Nota tipo="alerta" texto="Sin cuentas de la cosecha que hayan ciclado a esta fecha." /> : (
           <>
             <FilaKpi>

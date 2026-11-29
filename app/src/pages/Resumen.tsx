@@ -77,7 +77,7 @@ export default function Resumen() {
     y: ['Cuentas del mes', 'Gestionadas', 'Con contacto', 'Con RPC', 'Con promesa'],
     x: [n, flujo.creditos_gestionados, flujo.creditos_contacto, flujo.creditos_rpc, flujo.creditos_promesa],
     textinfo: 'value+percent initial',
-    marker: { color: ['#06255B', '#4B9D45', '#9AA6C4', '#F2C20C', '#4B9D45'] },
+    marker: { color: ['#06255B', '#4B9D45', '#93BF02', '#F2C20C', '#4B9D45'] },
   } as Data]
 
   return (

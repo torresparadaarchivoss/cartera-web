@@ -5,7 +5,7 @@ import type {
   ClienteDetalle, CuentaListado, GestionDetalle, UbicacionDetalle, VisitaDetalle, VistaCuentas,
 } from '../lib/datos'
 import { dinero, entero, fecha, pct } from '../lib/formato'
-import { FilaKpi, Kpi, Nota, Plot, Tabla, Titulo } from '../components/Bloques'
+import { FilaKpi, Kpi, Nota, Plot, Tabla, Titulo, Ayuda } from '../components/Bloques'
 import { MultiSelect, Radios, SelectBox } from '../components/Selectores'
 import { useAuth } from '../lib/auth'
 import { descargarExcel, type Hoja } from '../lib/exportar'
@@ -17,7 +17,7 @@ import type { Data } from 'plotly.js'
 // administradores generales; la base lo restringe con RLS (es_super_admin), esta pantalla solo los oculta.
 // El mapa completo de visitas va en Visitas de campo (pendiente).
 
-const COLORES_VISITADOR = ['#4B9D45', '#4B9D45', '#F5821F', '#e25c52', '#93BF02', '#9AA6C4', '#00A4E0']
+const COLORES_VISITADOR = ['#4B9D45', '#4B9D45', '#F5821F', '#e25c52', '#93BF02', '#93BF02', '#00A4E0']
 
 const ESTRATEGIAS = ['Prioridad de cobranza', 'Cuentas Top'] as const
 const POBLACIONES = ['Cohorte congelada', 'Cartera activa en la fecha'] as const
@@ -382,7 +382,7 @@ export default function CuentasGestionar() {
             ]}
             filas={resumenTop.filas.map((f) => ({ etiqueta: f.b, valores: [f.cuentasTop, f.saldoTop, f.pctSaldo, f.pctCuentas, f.gest, f.cont, f.prom, f.vis] }))}
             total={{ etiqueta: 'Total', valores: [resumenTop.tot.cuentasTop, resumenTop.tot.saldoTop, resumenTop.tot.pctSaldo, resumenTop.tot.pctCuentas, resumenTop.tot.gest, resumenTop.tot.cont, resumenTop.tot.prom, resumenTop.tot.vis] }} />
-          <p style={{ fontSize: 12 }}>Cuentas Top: 60 % del saldo de cada bucket. % del saldo y % de cuentas: sobre las cuentas del listado con saldo en ese bucket.</p>
+          <div className="dc-nota-tip"><Ayuda texto="Cuentas Top: 60 % del saldo de cada bucket. % del saldo y % de cuentas: sobre las cuentas del listado con saldo en ese bucket." /></div>
         </div>
       )}
 
@@ -419,7 +419,7 @@ export default function CuentasGestionar() {
             ))}
           </tbody>
         </table></div>
-        <p style={{ fontSize: 12 }}>Más reciente primero. La relación entre una promesa y un pago no se asume.</p>
+        <div className="dc-nota-tip"><Ayuda texto="Más reciente primero. La relación entre una promesa y un pago no se asume." /></div>
       </div>
 
       {esAdmin && (
@@ -451,7 +451,7 @@ export default function CuentasGestionar() {
             ) : (
               <MapaVisitas ubicaciones={ubicaciones} />
             )}
-            <p style={{ fontSize: 12, marginTop: 8 }}>Solo visitas con coordenadas dentro de El Salvador.</p>
+            <div className="dc-nota-tip"><Ayuda texto="Solo visitas con coordenadas dentro de El Salvador." /></div>
           </div>
         </>
       )}

@@ -3,7 +3,7 @@ import { useDatos } from '../lib/contexto'
 import * as datos from '../lib/datos'
 import type { CuentaListado } from '../lib/datos'
 import { dinero, entero, fecha, pct } from '../lib/formato'
-import { FilaKpi, Grafico, Kpi, Nota, Tabla, Titulo } from '../components/Bloques'
+import { FilaKpi, Grafico, Kpi, Nota, Tabla, Titulo, Ayuda } from '../components/Bloques'
 import type { Data, Layout } from 'plotly.js'
 
 // Evolución de mora (modules/evolucion_mora.py). Usa la cohorte y la cartera activa de cuentas_listado. Pendiente:
@@ -101,7 +101,7 @@ export default function EvolucionCohorte() {
   const porBucketIni = bucketsOrden.map((b) => t.salida.find((f) => f.origen === b))
   const barrasIniAct: Data[] = [
     { type: 'bar', name: 'Inicial', x: bucketsOrden, y: porBucketIni.map((f) => f?.saldoIni ?? 0), marker: { color: '#4B9D45' } } as unknown as Data,
-    { type: 'bar', name: 'Actual', x: bucketsOrden, y: porBucketIni.map((f) => f?.saldoAct ?? 0), marker: { color: '#9AA6C4' } } as unknown as Data,
+    { type: 'bar', name: 'Actual', x: bucketsOrden, y: porBucketIni.map((f) => f?.saldoAct ?? 0), marker: { color: '#93BF02' } } as unknown as Data,
   ]
   const movPct: Data[] = MOVS.filter((m) => m !== 'Sin registro').map((m) => ({
     type: 'bar', name: m, x: bucketsOrden,
@@ -127,10 +127,10 @@ export default function EvolucionCohorte() {
       <Nota texto="La variación de saldo por bucket es una foto de stock: incluye cuentas nuevas, pagos y amortización. La mejora de mora se mide solo con la migración de la cohorte." />
 
       <Tabla titulo="Saldo y cuentas por bucket" etiquetaFila="Bucket" cabeceras={cabeceras} filas={filas} total={total} />
-      <p style={{ fontSize: 12, marginTop: -8 }}>
+      <div className="dc-nota-tip"><Ayuda texto="
         Inicial: cohorte por bucket de mora de referencia. Actual: cartera activa por bucket de mora del día. Mejora, mantiene y
         desmejora: cuentas de la cohorte.
-      </p>
+      " /></div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: 16 }}>
         <Grafico titulo="Saldo inicial y actual por bucket" data={barrasIniAct}
