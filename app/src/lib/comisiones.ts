@@ -196,9 +196,11 @@ export function cuentas(
     const venc0 = ini?.saldo_vencido ?? cercana?.saldo_vencido ?? 0
     const cuota = ini?.valor_cuota ?? cercana?.valor_cuota ?? 0
     const recaudoMeta = venc0 + cuota
-    const legal = cercana?.tipo_cartera === LEGAL
-    const cjt = !legal && ['CJT', 'TEN'].includes((cercana?.tipo_legal ?? '').trim().toUpperCase())
-    const due = cercana?.due_inicio_mes
+    // Due, saldo y tipo de cartera del día 1 del mes (como el tablero); si el crédito no tenía fila ese día, la más cercana.
+    const base = ini ?? cercana
+    const legal = base?.tipo_cartera === LEGAL
+    const cjt = !legal && ['CJT', 'TEN'].includes((base?.tipo_legal ?? '').trim().toUpperCase())
+    const due = base?.due_inicio_mes
     const categoria = legal ? LEGAL : cjt ? CJT : due === null || due === undefined || Number.isNaN(due) ? SIN_DUE : String(Math.trunc(due))
     const recaudo = recEf.get(k) ?? 0
     const recaudoDmt = recDmt.get(k) ?? 0
@@ -209,7 +211,7 @@ export function cuentas(
     salida.push({
       usuario: par.usuario, equipo: m.equipo, supervisor: m.supervisor, credito: par.credito,
       fecha_asignacion: par.fecha_asignacion, visita_valida: validasKeys.has(k), categoria,
-      saldo: cercana?.saldo ?? 0, cuota, recaudo_meta: recaudoMeta, recaudo, recaudo_dmt: recaudoDmt,
+      saldo: base?.saldo ?? 0, cuota, recaudo_meta: recaudoMeta, recaudo, recaudo_dmt: recaudoDmt,
       recaudo_valido: recaudoValido, tasa, comision: recaudoValido * tasa,
       paga_cuota: recaudoValido > 0 && recaudoValido >= cuota,
       codigo_visita: [...(codigos.get(k) ?? [])].sort().join(', '),
