@@ -153,10 +153,6 @@ export async function promesaGestores(): Promise<string[]> {
   return lanzar(await supabase.rpc('promesa_gestores'))
 }
 
-export async function promesasResumen(fecha: string, f: Filtros, s: FiltrosSeccion): Promise<PromesasResumen> {
-  return lanzar(await supabase.rpc('cartera_promesas', { p_fecha: fecha, ...args(f), ...argsSeccion(s) }))
-}
-
 // Tarjetas de Promesas con el filtro «Estado de promesa»: cada promesa cuenta si su estado está en «estados».
 export async function promesasPorEstado(fecha: string, f: Filtros, s: FiltrosSeccion, estados: string[]): Promise<PromesasResumen> {
   const filas = await lanzar(await supabase.rpc('cartera_promesas_gestion', {
