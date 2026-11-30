@@ -111,8 +111,10 @@ a { color: var(--verde-marca); }
 }
 .dc-tarjeta h3 { margin-top: 0.2rem; }
 
-/* Tablas anchas: se desplazan dentro de su tarjeta en vez de cortarse a 100 % de zoom. */
-.dc-tabla-wrap { overflow-x: auto; max-width: 100%; }
+/* Sin desplazamiento interno: un contenedor con scroll rompe el encabezado fijo. Los encabezados se parten en líneas. */
+.dc-tabla-wrap { overflow-x: clip; max-width: 100%; }
+table.dc-tabla th { white-space: normal; line-height: 1.2; vertical-align: bottom; }
+table.dc-tabla th:first-child, table.dc-tabla td:first-child { white-space: normal; min-width: 8.5rem; }
 table.dc-tabla { width: 100%; border-collapse: collapse; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
 table.dc-tabla th, table.dc-tabla td { padding: 3px 6px; border-bottom: 1px solid var(--linea); text-align: right; white-space: nowrap; }
 table.dc-tabla th:first-child, table.dc-tabla td:first-child { text-align: left; }
