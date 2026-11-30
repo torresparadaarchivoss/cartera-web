@@ -23,7 +23,7 @@ from types import SimpleNamespace
 import pandas as pd
 
 import cargar_cobranza as cc
-import cargar_coreografias as cco  # escritura en Supabase (no depende del Streamlit)
+import carga_supabase as cco  # escritura en Supabase (no depende del Streamlit)
 import cargar_detalle_web as dw
 import coreografias_datos as cdat
 import coreografias_motor as co
@@ -198,7 +198,7 @@ def main() -> None:
     if args.dry_run:
         print("Dry-run: no se escribió nada en Supabase.")
         return
-    cco.cargar(r, args.mes)
+    cco.cargar_coreografias(r, args.mes)
     print("Coreografías cargadas en Supabase (episodios, cosecha FPD y parámetros del mes).")
 
 

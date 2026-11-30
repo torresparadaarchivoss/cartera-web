@@ -1,19 +1,14 @@
-"""Carga el detalle de gestiones y visitas del mes en Supabase (tablas gestion y visita).
+"""Preparación y escritura en Supabase de las tablas de detalle (gestion, visita, visita_ubicacion, cliente_loantape,
+usuarios) y de coreografías (coreo_episodio, coreo_fpd, coreo_config). No depende del Streamlit.
 
-Usa la misma lectura del Streamlit (services/data_store.cargar_mes), así los datos son los mismos que muestra
-Cuentas a gestionar. Las tablas gestion y visita no llevan datos personales. Los datos del cliente del loantape van a
-cliente_loantape, con acceso solo para administradores generales (RLS). No se cargan coordenadas ni comentarios libres
-de visita.
-
-Uso (desde scripts/, con SUPABASE_DB_URL definida en el entorno):
-    python cargar_detalle.py --mes 2026-11 [--origen "C:\\Users\\...\\dashboard_cartera"] [--dry-run]
+Lo usan cargar_detalle_web.py y cargar_coreografias_web.py.
 """
 from __future__ import annotations
 
-import argparse
 import datetime as dt
 import os
 import sys
+import unicodedata
 
 import pandas as pd
 
@@ -98,9 +93,7 @@ def _valor(v):
 
 
 def usuario_de_nombre(nombre) -> str:
-    """Usuario institucional desde el nombre (igual que database_admin/users_repository del Streamlit):
-    «Celia Dolores Hidalgo Guzman» -> cdhidalgog."""
-    import unicodedata
+    """Usuario institucional desde el nombre: «Celia Dolores Hidalgo Guzman» -> cdhidalgog."""
     base = unicodedata.normalize("NFD", str(nombre or "").lower())
     base = "".join(c for c in base if unicodedata.category(c) != "Mn")
     t = [x for x in base.split() if x.isalpha()]
@@ -109,17 +102,8 @@ def usuario_de_nombre(nombre) -> str:
     return "".join(x[0] for x in t[:-2]) + t[-2] + t[-1][0]
 
 
-def usuarios_del_mes(d) -> tuple[set[str], set[str], set[str]]:
-    """Agentes (gestiones), visitadores (visitas) y supervisores (cartera) que aparecen en el mes."""
-    agentes = {str(u).strip().lower() for u in d.gestiones["usuario"].dropna() if str(u).strip()}
-    visitadores = {str(u).strip().upper() for u in d.visitas["visitador"].dropna() if str(u).strip()} if not d.visitas.empty else set()
-    supervisores = set(d.cartera["supervisor"].dropna().unique().tolist()) if not d.cartera.empty else set()
-    return agentes, visitadores, supervisores
-
-
 def sincronizar_usuarios(cur, agentes: set[str], visitadores: set[str], supervisores: set[str]) -> dict[str, int]:
-    """Alta de usuarios nuevos del mes y rol de los agentes sin rol (reglas del Streamlit, users_repository).
-    Nunca cambia usuarios existentes ni roles ya definidos."""
+    """Alta de usuarios nuevos del mes y rol de los agentes sin rol. Nunca cambia usuarios existentes ni roles ya definidos."""
     cur.execute("select id, tipo, usuario_norm, rol from public.usuarios")
     existentes = {(tipo, u): (id_, rol) for id_, tipo, u, rol in cur.fetchall()}
     siguiente = max([v[0] for v in existentes.values()] or [0]) + 1
@@ -161,10 +145,10 @@ def desde_detalle(anio: int, mes: int) -> dt.date | None:
     return max(inicio, ultimo - dt.timedelta(days=1))
 
 
-def cargar(gestion: pd.DataFrame, visita: pd.DataFrame, cliente: pd.DataFrame, ubicacion: pd.DataFrame,
-           usuarios: tuple[set[str], set[str], set[str]] | None = None, desde: dt.date | None = None,
-           prev_promesas: pd.DataFrame | None = None, inicio: dt.date | None = None) -> None:
-    import psycopg  # solo al escribir: el dry-run no lo necesita
+def cargar_detalle(gestion: pd.DataFrame, visita: pd.DataFrame, cliente: pd.DataFrame, ubicacion: pd.DataFrame,
+                   usuarios: tuple[set[str], set[str], set[str]] | None = None, desde: dt.date | None = None,
+                   prev_promesas: pd.DataFrame | None = None, inicio: dt.date | None = None) -> None:
+    import psycopg  # solo al escribir
 
     url = os.environ.get("SUPABASE_DB_URL", "").strip()
     if not url:
@@ -172,8 +156,7 @@ def cargar(gestion: pd.DataFrame, visita: pd.DataFrame, cliente: pd.DataFrame, u
     with psycopg.connect(url, autocommit=False) as con:
         with con.cursor() as cur:
             # Incremental: se reemplazan solo los días desde «desde»; completo: todo el mes.
-            # Promesas del mes anterior (solo las que siguen vigentes en el mes): se reemplazan completas en cada carga,
-            # para que el estado de promesa de Resumen (Vigentes) tenga también las de octubre.
+            # Promesas del mes anterior vigentes: se reemplazan completas en cada carga.
             if desde is None:
                 cur.execute("delete from public.gestion")
             else:
@@ -212,43 +195,62 @@ def cargar(gestion: pd.DataFrame, visita: pd.DataFrame, cliente: pd.DataFrame, u
         con.commit()
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--mes", required=True, help="AAAA-MM")
-    ap.add_argument("--origen", default=r"c:\Users\jctorresp\Videos\dashboard_cartera",
-                    help="Carpeta del tablero Streamlit (lectura de SQL Server).")
-    ap.add_argument("--dry-run", action="store_true")
-    ap.add_argument("--completo", action="store_true", help="Reemplaza todo el mes (por defecto solo lo nuevo).")
-    args = ap.parse_args()
-    anio, mes = (int(x) for x in args.mes.split("-"))
-
-    sys.path.insert(0, args.origen)
-    from services.data_store import cargar_mes  # noqa: E402  (lectura del Streamlit, solo lectura)
-
-    d = cargar_mes(anio, mes, usar_cache=False)
-    gestion = preparar_gestion(d.gestiones)
-    inicio = dt.date(anio, mes, 1)
-    prev = preparar_gestion(d.promesas_previas) if getattr(d, "promesas_previas", None) is not None and not d.promesas_previas.empty else pd.DataFrame(columns=GESTION)
-    prev = prev[(prev["promesa"] == 1) & (prev["fecha_actividad"].dt.date < inicio)]
-    print(f"Promesas del mes anterior: {len(prev):,} filas.")
-    visita = preparar_visita(d.visitas)
-    cliente = preparar_cliente(d.loantape)
-    ubicacion = preparar_ubicacion(d.visitas)
-    print(f"Gestiones: {len(gestion):,} filas (de {len(d.gestiones):,} leídas).")
-    print(f"Visitas: {len(visita):,} filas (de {len(d.visitas):,} leídas).")
-    print(f"Clientes (datos personales, acceso restringido): {len(cliente):,} filas.")
-    print(f"Visitas con coordenadas válidas (acceso restringido): {len(ubicacion):,} filas.")
-    agentes, visitadores, supervisores = usuarios_del_mes(d)
-    print(f"Usuarios del mes: {len(agentes):,} agentes, {len(visitadores):,} visitadores, {len(supervisores):,} supervisores.")
-    if args.dry_run:
-        print("Dry-run: no se escribió nada en Supabase.")
-        return
-    desde = None if args.completo else desde_detalle(anio, mes)
-    if desde is not None:
-        print(f"Incremental desde {desde}.")
-    cargar(gestion, visita, cliente, ubicacion, (agentes, visitadores, supervisores), desde, prev, inicio)
-    print("Detalle cargado en Supabase (gestion y visita del mes).")
+# ----------------------------------------------------------------------------- coreografías
+# (columna, tipo): d = fecha, n = número, i = entero, b = sí/no, t = texto.
+EPISODIO = [("credito", "t"), ("fecha_entrada", "d"), ("segmento", "t"), ("clase", "t"), ("gestor", "t"),
+            ("supervisor", "t"), ("tipo_credito", "t"), ("tipo_legal", "t"), ("nombre_mod", "t"), ("fecha_renov", "d"),
+            ("primera_cuota", "d"), ("saldopagare", "n"), ("bucket_entrada", "i"), ("saldo_entrada", "n"), ("dia1", "d"),
+            ("limite_visita", "d"), ("semana", "d"), ("estado", "t"), ("coreografia", "t"), ("paso_gestion_d1", "t"),
+            ("paso_acuerdo_d1", "t"), ("paso_visita", "t"), ("paso_combinado", "t"), ("paso_promesa_pago", "t"),
+            ("paso_fallido", "t"), ("fecha_fallo", "d"), ("dias_desde_fallo", "i"), ("dias_sin_gestion_max", "i"),
+            ("dias_promesa_pago", "i"), ("gestiones_cc", "i"), ("gestiones_campo", "i"), ("alerta_sin_gestion", "b"),
+            ("recup_plazo", "i"), ("fuera_alcance", "b"), ("accion", "t")]
+FPD = [("credito", "t"), ("primera_cuota", "d"), ("fecha_renov", "d"), ("saldopagare", "n"), ("nombre_mod", "t"),
+       ("fecha_evaluacion", "d"), ("vence_corte", "b"), ("fpd", "b"), ("clase", "t"), ("supervisor", "t"), ("gestor", "t")]
 
 
-if __name__ == "__main__":
-    main()
+def _celda(v, tipo: str):
+    if v is None or (not isinstance(v, str) and pd.isna(v)):
+        return None
+    if tipo == "d":
+        return pd.Timestamp(v).date()
+    if tipo == "n":
+        return float(v)
+    if tipo == "i":
+        return int(v)
+    if tipo == "b":
+        return bool(v)
+    return str(v)
+
+
+def _filas(df: pd.DataFrame, cols: list) -> list:
+    return [[_celda(v, t) for v, (_, t) in zip(fila, cols)] for fila in df[[c for c, _ in cols]].itertuples(index=False)]
+
+
+def cargar_coreografias(r: dict, periodo: str) -> None:
+    """Reemplaza episodios, cosecha FPD y parámetros del mes. r: {'ev', 'fpd', 'prm'}."""
+    import psycopg  # solo al escribir
+
+    url = os.environ.get("SUPABASE_DB_URL", "").strip()
+    if not url:
+        sys.exit("Falta la variable de entorno SUPABASE_DB_URL.")
+    ev, fpd, prm = r["ev"], r["fpd"], r["prm"]
+    config = [[periodo, k, float(v)] for k, v in prm.items()]
+    with psycopg.connect(url, autocommit=False) as con:
+        with con.cursor() as cur:
+            for tabla in ("coreo_episodio", "coreo_fpd"):
+                cur.execute(f"delete from public.{tabla}")
+            cur.execute("delete from public.coreo_config where periodo = %s", (periodo,))
+            cols = [c for c, _ in EPISODIO]
+            with cur.copy(f"copy public.coreo_episodio ({', '.join(cols)}) from stdin") as cp:
+                for fila in _filas(ev, EPISODIO):
+                    cp.write_row(fila)
+            if not fpd.empty:
+                cols = [c for c, _ in FPD]
+                with cur.copy(f"copy public.coreo_fpd ({', '.join(cols)}) from stdin") as cp:
+                    for fila in _filas(fpd, FPD):
+                        cp.write_row(fila)
+            with cur.copy("copy public.coreo_config (periodo, clave, valor) from stdin") as cp:
+                for fila in config:
+                    cp.write_row(fila)
+        con.commit()

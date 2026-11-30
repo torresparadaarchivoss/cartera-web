@@ -29,7 +29,7 @@ import unicodedata
 import pandas as pd
 
 import cargar_cobranza as cc  # cartera, gestiones, catálogo, promesas previas y loantape (SQL_* y lecturas)
-import cargar_detalle as cd  # preparación de tablas y escritura en Supabase (no dependen del Streamlit)
+import carga_supabase as cd  # preparación de tablas y escritura en Supabase (no dependen del Streamlit)
 import gestion_cobranza as gc  # marcas de gestión y reglas (copia verificada de services/codigos.py)
 
 LINKED_VISITAS_DEFECTO = "SRV-MATINA"
@@ -251,7 +251,7 @@ def main() -> None:
     desde = None if args.completo else cd.desde_detalle(anio, mes)
     if desde is not None:
         print(f"Incremental desde {desde}.")
-    cd.cargar(gestion, visita, cliente, ubicacion, (agentes, visitadores, supervisores), desde, prev, ini)
+    cd.cargar_detalle(gestion, visita, cliente, ubicacion, (agentes, visitadores, supervisores), desde, prev, ini)
     print("Detalle cargado en Supabase (gestion y visita del mes).")
 
 
