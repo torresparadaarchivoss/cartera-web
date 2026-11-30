@@ -5,6 +5,8 @@
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; min-height: 100%; }
 
+h1, h2, h3 { font-family: var(--fuente-titulo); font-weight: 800; letter-spacing: -0.01em; }
+
 body {
   font-family: var(--fuente);
   color: var(--indigo);
@@ -24,13 +26,15 @@ a { color: var(--verde-marca); }
 
 /* Barra superior */
 .barra-sup {
-  background: var(--blanco);
-  border-bottom: 1px solid var(--linea);
+  background: var(--navy);
+  color: #fff;
   padding: 10px 16px;
   display: flex;
   align-items: center;
   gap: 16px;
+  box-shadow: 0 2px 10px rgba(6, 37, 91, 0.18);
 }
+.barra-sup .usuario { color: rgba(255, 255, 255, 0.8); }
 .barra-sup img { height: 32px; }
 .barra-sup nav { display: flex; gap: 4px; flex-wrap: wrap; }
 .barra-sup nav a {
@@ -42,7 +46,7 @@ a { color: var(--verde-marca); }
 }
 .barra-sup nav a.activo { background: #eaf5ec; color: var(--verde-marca); font-weight: 700; }
 .barra-sup .sep { flex: 1; }
-.barra-sup .usuario { color: var(--gris); font-size: 0.85rem; }
+.barra-sup .usuario { color: rgba(255, 255, 255, 0.8); font-size: 0.85rem; }
 
 /* Layout con menú lateral */
 .con-lateral { display: grid; grid-template-columns: 300px 1fr; min-height: calc(100vh - 56px); }

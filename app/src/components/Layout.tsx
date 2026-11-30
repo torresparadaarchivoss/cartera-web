@@ -57,7 +57,7 @@ export default function Layout() {
         <button className="boton-menu" onClick={alternar} title={oculto ? 'Mostrar el menú' : 'Ocultar el menú'}>
           ☰
         </button>
-        <img src={`${import.meta.env.BASE_URL}brand/logo_oscuro.png`} alt="Instacredit" />
+        <img src={`${import.meta.env.BASE_URL}brand/logo_claro.png`} alt="Instacredit" />
         <span className="usuario">{perfil?.nombre ?? ''}</span>
         {ultima && (
           <span className="usuario" title="Última carga que terminó bien">

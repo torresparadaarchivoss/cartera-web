@@ -1,19 +1,23 @@
-/* Única fuente de color y tipografía. Mismos tokens que el tablero Streamlit (components/theme.py),
-   para que la versión web se vea igual. */
+/* Única fuente de color y tipografía. Paleta de marca Instacredit (skill marca-instacredit): verde #4B9D45 y
+   navy #06255B, con acentos cielo, lima, amarillo y naranja. Los nombres de los tokens se mantienen para no tocar
+   los componentes; cambia aquí, no en cada pantalla. */
 :root {
-  --indigo: #202050;          /* texto principal, títulos */
-  --medio: #4f5bb8;           /* acento principal */
-  --claro: #aeb6ec;           /* series secundarias */
-  --fondo: #f6f7fb;
+  --indigo: #06255B;          /* navy: texto principal, títulos y barra superior */
+  --medio: #4B9D45;           /* verde de marca: acento principal, botones */
+  --claro: #9CCB7E;           /* verde claro: series secundarias */
+  --fondo: #F2F4F7;           /* fondo de página (como el login) */
   --blanco: #ffffff;
-  --gris: #8a8fa8;
-  --linea: #e3e6f0;
-  --verde: #3fa04e;           /* positivo / mejora */
-  --rojo: #e25c52;            /* deterioro (coral) */
-  --ambar: #f4a63c;           /* alerta */
-  --verde-marca: #389848;
-  --lima: #88c038;
-  --naranja: #f89040;
+  --gris: #5B6170;            /* texto secundario */
+  --linea: #E3E6F0;
+  --verde: #4B9D45;           /* positivo / mejora */
+  --rojo: #E25C52;            /* deterioro (coral); alerta fuerte */
+  --ambar: #F2C20C;           /* alerta (amarillo de marca) */
+  --verde-marca: #4B9D45;
+  --lima: #93BF02;
+  --naranja: #F5821F;
+  --cielo: #00A4E0;
+  --navy: #06255B;
 
-  --fuente: 'Nunito Sans', 'Segoe UI', system-ui, sans-serif;
+  --fuente: 'Nunito Sans', 'Segoe UI', system-ui, sans-serif;     /* cuerpo */
+  --fuente-titulo: 'Inter Tight', 'Nunito Sans', system-ui, sans-serif; /* títulos */
 }
