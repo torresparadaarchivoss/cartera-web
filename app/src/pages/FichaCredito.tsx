@@ -200,6 +200,12 @@ export default function FichaCredito() {
                       <td>{g.fecha_promesa ? fecha(g.fecha_promesa) : '—'}</td></tr>
                   ))}
                 </tbody>
+                {(ficha0?.gestiones.length ?? 0) > 0 && (
+                  <tfoot>
+                    <tr className="total"><td>Total</td><td /><td /><td /><td>{entero(ficha0?.gestiones.length)} gestiones</td>
+                      <td>{dinero(ficha0?.gestiones.reduce((a, g) => a + (g.promesa ? g.monto_promesa : 0), 0), 2)}</td><td /></tr>
+                  </tfoot>
+                )}
               </table>
             </div>
           </div>
@@ -215,6 +221,13 @@ export default function FichaCredito() {
                       <td>{v.resultado}</td><td>{v.causa_no_pago}</td><td>{entero(v.num_fotos)}</td><td>{v.kilometros === null ? '—' : entero(v.kilometros)}</td></tr>
                   ))}
                 </tbody>
+                {(ficha0?.visitas.length ?? 0) > 0 && (
+                  <tfoot>
+                    <tr className="total"><td>Total</td><td /><td /><td /><td />
+                      <td>{entero(ficha0?.visitas.reduce((a, v) => a + (v.num_fotos ?? 0), 0))}</td>
+                      <td>{entero(ficha0?.visitas.reduce((a, v) => a + (v.kilometros ?? 0), 0))}</td></tr>
+                  </tfoot>
+                )}
               </table>
             </div>
           </div>

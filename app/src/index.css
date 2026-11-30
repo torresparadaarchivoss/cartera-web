@@ -118,7 +118,8 @@ a { color: var(--verde-marca); }
 .ventana table.dc-tabla th:first-child, .ventana table.dc-tabla td:first-child { position: sticky; left: 0; background: #fff; z-index: 1; }
 table.dc-tabla th { white-space: normal; line-height: 1.2; vertical-align: bottom; }
 table.dc-tabla th:first-child, table.dc-tabla td:first-child { white-space: normal; min-width: 7rem; }
-table.dc-tabla { width: 100%; border-collapse: collapse; font-size: 0.74rem; font-variant-numeric: tabular-nums; }
+/* border-collapse: separate: con «collapse» algunos navegadores no fijan bien el encabezado (sticky) de las tablas. */
+table.dc-tabla { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.74rem; font-variant-numeric: tabular-nums; }
 table.dc-tabla th, table.dc-tabla td { padding: 3px 4px; border-bottom: 1px solid var(--linea); text-align: right; white-space: nowrap; }
 table.dc-tabla th:first-child, table.dc-tabla td:first-child { text-align: left; }
 table.dc-tabla th { color: var(--gris); font-weight: 700; }
