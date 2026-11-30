@@ -353,6 +353,14 @@ def main() -> None:
         mi = leer_mora_inicial(ini)
         df = df.merge(mi, on="credito", how="left")
         df["bucket_inicial"] = df["bucket_inicial"].astype("Int64")
+        # Sin cierre de loantape (no JUR): si el crédito estaba en la foto del día 1, su mora de inicio es la de esa foto
+        # (como services/coreografias.py); si entró después del día 1 (desembolso del mes), empieza en bucket 0.
+        # JUR sigue sin referencia (fila «Legal»), así que «Sin referencia» deja de aparecer en las tablas.
+        sin_cierre = df["bucket_inicial"].isna() & (df["tipo_cartera"] != "Legal")
+        mora_dia1 = (df.loc[df["f_reporte"] == ini, ["credito", "bucket_actual"]]
+                     .drop_duplicates("credito").set_index("credito")["bucket_actual"])
+        relleno = df["credito"].map(mora_dia1).astype("Float64").fillna(0).astype("Int64")
+        df.loc[sin_cierre, "bucket_inicial"] = relleno[sin_cierre]
         df["top"] = gc.marcar_top(df).astype(bool)
         for k, v in gc.estado_cuenta(df).items():
             df[k] = v
