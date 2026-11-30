@@ -4,7 +4,7 @@ Copia las tablas de Supabase (solo lectura) a un .sqlite fuera del repositorio. 
 (datos personales del deudor); para incluirla hay que pasar --incluir-personales.
 
 Uso (desde scripts/, con SUPABASE_DB_URL en el perfil del usuario):
-    python respaldo_sqlite.py --salida "C:\\Users\\jctorresp\\Videos\\respaldos\\cartera_2026-11.sqlite"
+    python respaldo_sqlite.py --salida "<carpeta_de_respaldos>\\cartera_2026-11.sqlite"
 """
 from __future__ import annotations
 

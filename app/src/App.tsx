@@ -1,3 +1,4 @@
+import { Suspense, lazy } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './lib/auth'
 import { configuracionCompleta } from './lib/supabase'
@@ -5,18 +6,20 @@ import { DatosProvider } from './lib/contexto'
 import Layout from './components/Layout'
 import ErrorBoundary from './components/ErrorBoundary'
 import Login from './pages/Login'
-import Resumen from './pages/Resumen'
-import Cartera from './pages/Cartera'
-import Recuperacion from './pages/Recuperacion'
-import RollRates from './pages/RollRates'
-import CuentasGestionar from './pages/CuentasGestionar'
-import VisitasCampo from './pages/VisitasCampo'
-import GestionCobros from './pages/GestionCobros'
-import FichaCredito from './pages/FichaCredito'
-import Administracion from './pages/Administracion'
-import MetasCumplimiento from './pages/MetasCumplimiento'
-import ComisionesCampo from './pages/ComisionesCampo'
-import CoreografiasGestion from './pages/CoreografiasGestion'
+
+// Cada página se carga al abrirla (no todas al entrar): el primer cargado es más liviano.
+const Resumen = lazy(() => import('./pages/Resumen'))
+const Cartera = lazy(() => import('./pages/Cartera'))
+const Recuperacion = lazy(() => import('./pages/Recuperacion'))
+const RollRates = lazy(() => import('./pages/RollRates'))
+const CuentasGestionar = lazy(() => import('./pages/CuentasGestionar'))
+const VisitasCampo = lazy(() => import('./pages/VisitasCampo'))
+const GestionCobros = lazy(() => import('./pages/GestionCobros'))
+const FichaCredito = lazy(() => import('./pages/FichaCredito'))
+const Administracion = lazy(() => import('./pages/Administracion'))
+const MetasCumplimiento = lazy(() => import('./pages/MetasCumplimiento'))
+const ComisionesCampo = lazy(() => import('./pages/ComisionesCampo'))
+const CoreografiasGestion = lazy(() => import('./pages/CoreografiasGestion'))
 
 // Guarda: sin sesión → /login
 function Protegido({ children }: { children: JSX.Element }) {
@@ -49,6 +52,7 @@ export default function App() {
   return (
     <HashRouter>
       <ErrorBoundary>
+        <Suspense fallback={<p className="contenido">Cargando…</p>}>
         <Routes>
           <Route path="/login" element={<Login />} />
           <Route
@@ -85,6 +89,7 @@ export default function App() {
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        </Suspense>
       </ErrorBoundary>
     </HashRouter>
   )

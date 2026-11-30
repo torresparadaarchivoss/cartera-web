@@ -35,19 +35,25 @@ export default function ParametrosAdmin({ periodo, onGuardado }: { periodo: stri
   const [borrador, setBorrador] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
-  const cargar = () => {
+  // version cambia tras guardar para volver a leer los valores guardados.
+  const [version, setVersion] = useState(0)
+  useEffect(() => {
+    let vigente = true
     setError(null)
     Promise.all([adm.parametrosTabla('parametros_comision', periodo), adm.parametrosTabla('parametros_coreografia', periodo)])
       .then(([c, k]) => {
+        if (!vigente) return
         const v: Record<string, string> = {}
         for (const [x, n] of Object.entries(c)) v[x] = String(n)
         for (const [x, n] of Object.entries(k)) v[`coreo:${x}`] = String(n)
         setValores(v)
         setBorrador({})
       })
-      .catch((e: Error) => setError(e.message))
-  }
-  useEffect(cargar, [periodo]) // eslint-disable-line react-hooks/exhaustive-deps
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
+  }, [periodo, version])
 
   const mostrar = (clave: string, defecto: number) => borrador[clave] ?? valores[clave] ?? String(defecto)
 
@@ -64,7 +70,7 @@ export default function ParametrosAdmin({ periodo, onGuardado }: { periodo: stri
       await adm.guardarParametros('parametros_comision', periodo, comCambios)
       await adm.guardarParametros('parametros_coreografia', periodo, coreoCambios)
       onGuardado(`${comCambios.length + coreoCambios.length} parámetros guardados para ${periodo}.`)
-      cargar()
+      setVersion((v) => v + 1)
     } catch (e) {
       setError((e as Error).message)
     }

@@ -39,10 +39,13 @@ export interface PuntoSerie {
 
 export type Dimension = 'bucket' | 'supervisor' | 'tipo_credito' | 'tipo_cartera'
 
+// Respuesta de una consulta del builder de Supabase (que no tiene tipos de fila útiles): un solo punto de conversión.
+type Pagina<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+
 // La base devuelve como máximo 1,000 filas por llamada: estas funciones que pueden devolver más traen todo por páginas.
 async function rpcTodas<T>(fn: string, args: Record<string, unknown>, orden: string): Promise<T[]> {
   return memo(`rpc:${fn}:${JSON.stringify(args)}`, () => paginar<T>((desde) =>
-    supabase.rpc(fn, args).order(orden).range(desde, desde + 999) as unknown as PromiseLike<{ data: T[] | null; error: { message: string } | null }>))
+    supabase.rpc(fn, args).order(orden).range(desde, desde + 999) as unknown as Pagina<T>))
 }
 
 function args(f: Filtros) {
@@ -416,7 +419,7 @@ async function porLotes<T>(creditos: string[], tabla: string, columnas: string, 
   const partes = await Promise.all(lotes.map((lote) => paginar<T>((desde) =>
     supabase.from(tabla).select(columnas).in('credito', lote)
       .order(orden, { ascending: false }).order(desempate, { ascending: true })
-      .range(desde, desde + 999) as unknown as PromiseLike<{ data: T[] | null; error: { message: string } | null }>)))
+      .range(desde, desde + 999) as unknown as Pagina<T>)))
   return partes.flat()
 }
 
@@ -468,7 +471,7 @@ async function todasLasFilas<T>(tabla: string, columnas: string, orden: string, 
   return memo(`tabla:${tabla}:${columnas}`, () => paginar<T>((desde) => {
     let consulta = supabase.from(tabla).select(columnas)
     for (const c of claves) consulta = consulta.order(c, { ascending: true })
-    return consulta.range(desde, desde + 999) as unknown as PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+    return consulta.range(desde, desde + 999) as unknown as Pagina<T>
   }))
 }
 
