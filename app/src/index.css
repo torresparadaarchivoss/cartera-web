@@ -368,8 +368,9 @@ table.tabla-metas td, table.tabla-metas th { padding: 5px 8px; }
 .adm .dc-tabla th { position: sticky; top: 0; background: #F7F8FB; color: #5B6170; font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.03em; text-align: left; padding: 9px 10px; border-bottom: 1px solid #E6E9F0; }
 .adm .dc-tabla td { padding: 8px 10px; border-bottom: 1px solid #F0F2F6; vertical-align: middle; }
 .adm .dc-tabla tbody tr:hover td { background: #F7FBF6; }
-.adm .boton { height: 36px; padding: 0 14px; border-radius: 8px; border: none; background: #4B9D45; color: #fff; font: inherit; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
-.adm .boton:hover { background: #3E8639; }
-.adm .boton:disabled { background: #C9D9C6; cursor: default; }
-.adm .boton.secundario { background: #fff; color: #06255B; border: 1px solid #D9DDE7; }
-.adm .boton.secundario:hover { background: #F2F4F7; }
+/* Botones de Administración: misma forma que los de marca (píldora), solo cambia la altura. */
+.adm .boton { height: 36px; padding: 0 18px; border-radius: 999px; border: 1.5px solid #4B9D45; background: #4B9D45; color: #fff; font: inherit; font-weight: 600; font-size: 0.88rem; cursor: pointer; }
+.adm .boton:hover { background: #06255B; border-color: #06255B; }
+.adm .boton:disabled { background: #C9D9C6; border-color: #C9D9C6; cursor: default; }
+.adm .boton.secundario { background: #fff; color: #4B9D45; border: 1.5px solid #4B9D45; }
+.adm .boton.secundario:hover { background: #4B9D45; color: #fff; border-color: #4B9D45; }
