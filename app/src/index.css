@@ -111,6 +111,8 @@ a { color: var(--verde-marca); }
 }
 .dc-tarjeta h3 { margin-top: 0.2rem; }
 
+/* Tablas anchas: se desplazan dentro de su tarjeta en vez de cortarse a 100 % de zoom. */
+.dc-tabla-wrap { overflow-x: auto; max-width: 100%; }
 table.dc-tabla { width: 100%; border-collapse: collapse; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
 table.dc-tabla th, table.dc-tabla td { padding: 3px 6px; border-bottom: 1px solid var(--linea); text-align: right; white-space: nowrap; }
 table.dc-tabla th:first-child, table.dc-tabla td:first-child { text-align: left; }

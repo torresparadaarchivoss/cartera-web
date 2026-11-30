@@ -93,28 +93,30 @@ export function Tabla({ titulo, ayuda, etiquetaFila = 'Grupo', cabeceras, filas,
   return (
     <div className="dc-tarjeta">
       <Titulo texto={titulo} ayuda={ayuda} />
-      <table className="dc-tabla">
-        <thead>
-          <tr>
-            <th>{etiquetaFila}</th>
-            {cabeceras.map((c) => <th key={c.etiqueta}>{c.etiqueta}</th>)}
-          </tr>
-        </thead>
-        <tbody>
-          {filas.map((f) => (
-            <tr key={f.etiqueta}>
-              <td>{f.etiqueta}</td>
-              {f.valores.map((v, i) => <td key={i}>{cabeceras[i].formato(v)}</td>)}
+      <div className="dc-tabla-wrap">
+        <table className="dc-tabla">
+          <thead>
+            <tr>
+              <th>{etiquetaFila}</th>
+              {cabeceras.map((c) => <th key={c.etiqueta}>{c.etiqueta}</th>)}
             </tr>
-          ))}
-          {total && (
-            <tr className="total">
-              <td>{total.etiqueta}</td>
-              {total.valores.map((v, i) => <td key={i}>{cabeceras[i].formato(v)}</td>)}
-            </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {filas.map((f) => (
+              <tr key={f.etiqueta}>
+                <td>{f.etiqueta}</td>
+                {f.valores.map((v, i) => <td key={i}>{cabeceras[i].formato(v)}</td>)}
+              </tr>
+            ))}
+            {total && (
+              <tr className="total">
+                <td>{total.etiqueta}</td>
+                {total.valores.map((v, i) => <td key={i}>{cabeceras[i].formato(v)}</td>)}
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

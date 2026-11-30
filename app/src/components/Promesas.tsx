@@ -145,7 +145,7 @@ export default function Promesas({ corte, filtros }: Props) {
 
       {tabla && <Tabla
         titulo={`Promesas por bucket de inicio · ${medidaTexto} al ${fecha(corte)}`}
-        ayuda="Filas: bucket de inicio del mes (mora de referencia del loantape). Del bucket 0 solo las cuentas que hoy están en mora («0 (desmejora)»). % de cartera de las promesas activas (en saldo) = saldo de las promesas activas ÷ saldo de la cartera del bucket al corte."
+        ayuda="Filas: bucket de inicio del mes (mora de referencia del loantape). Del bucket 0 solo las cuentas que hoy están en mora («0 (desmejora)»). % de cartera de las promesas activas (en saldo) = saldo de las promesas activas ÷ saldo de la cartera del bucket al corte. La fila «0 (al día)» cuenta en las tarjetas pero no en la tabla; por eso el total de la tabla puede ser menor que el saldo de la tarjeta."
         etiquetaFila="Bucket de inicio"
         cabeceras={[
           { etiqueta: 'Vencidas', formato: (x) => dinero(x) },

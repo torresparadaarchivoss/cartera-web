@@ -304,7 +304,7 @@ export default function GestionCobros() {
         </div>
       </div>
 
-      <Nota tipo="alerta" texto="Pendiente de Administración: el equipo de cobro (solo agentes con metas), departamento, tramo, monto pagado por agente y productividad por supervisor. Aquí cuentan todos los usuarios que registraron gestiones." />
+      <Nota tipo="info" texto="Pendiente de Administración: el equipo de cobro (solo agentes con metas), departamento, tramo, monto pagado por agente y productividad por supervisor. Aquí cuentan todos los usuarios que registraron gestiones." />
       <Nota texto={`Gestiones registradas ${rango}, en los créditos del filtro global. Promesa: monto prometido de las gestiones con promesa.`} />
       {filtradas.length === 0 && <Nota tipo="alerta" texto="No hay gestiones con los filtros seleccionados." />}
 
