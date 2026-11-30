@@ -324,7 +324,7 @@ table.tabla-metas td, table.tabla-metas th { padding: 5px 8px; }
 /* Tablas en caja con desplazamiento (ventana, tabla con altura máxima o desplazable): el encabezado va arriba de la caja.
    Va después de la regla de página para que gane. */
 .ventana table.dc-tabla thead th, .dc-tabla-wrap table.dc-tabla thead th, .desplazable table.dc-tabla thead th {
-  position: sticky; top: 0; background: #fff; z-index: 2; box-shadow: 0 1px 0 var(--linea);
+  position: sticky; top: 0 !important; background: #fff; z-index: 2; box-shadow: 0 1px 0 var(--linea);
 }
 /* Contenedor con desplazamiento horizontal dentro de la tarjeta: el encabezado se fija a su propio borde superior, no al de la página. */
 .desplazable { overflow: auto; }
