@@ -68,6 +68,7 @@ def main() -> int:
         _registrar("ultimo_intento", "en curso", f"Mes {mes}", ahora)
         _correr("cargar_cobranza.py", "--mes", mes)
         _correr("cargar_detalle_web.py", "--mes", mes)
+        _correr("cargar_coreografias_web.py", "--mes", mes)
         fin = dt.datetime.now().astimezone()
         _registrar("ultima_carga_ok", "ok", f"Mes {mes}", fin)
         _registrar("ultimo_intento", "ok", f"Mes {mes}", fin)
