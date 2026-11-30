@@ -190,7 +190,7 @@ export default function FichaCredito() {
 
           <div className="dc-tarjeta">
             <Titulo texto={`Gestiones del crédito (${entero(ficha0?.gestiones.length ?? 0)})`} />
-            <div className="ventana">
+            <div>
               <table className="dc-tabla">
                 <thead><tr><th>Fecha</th><th>Agente</th><th>Acción</th><th>Resultado</th><th>Tipo</th><th>Monto prometido</th><th>Fecha de promesa</th></tr></thead>
                 <tbody>
@@ -212,7 +212,7 @@ export default function FichaCredito() {
 
           <div className="dc-tarjeta">
             <Titulo texto={`Visitas del crédito (${entero(ficha0?.visitas.length ?? 0)})`} />
-            <div className="ventana">
+            <div>
               <table className="dc-tabla">
                 <thead><tr><th>Fecha</th><th>Visitador</th><th>Acción</th><th>Resultado</th><th>Causa de no pago</th><th>Fotos</th><th>Km</th></tr></thead>
                 <tbody>
@@ -235,7 +235,7 @@ export default function FichaCredito() {
           <div className="dc-tarjeta">
             <Titulo texto={`Actividad del crédito (${entero(ev.length)} eventos)`} />
             {ev.length === 0 ? <Nota tipo="alerta" texto="Sin gestiones, pagos ni visitas registradas en el mes." /> : (
-              <div style={{ maxHeight: 360, overflow: 'auto' }}>
+              <div>
                 <table className="dc-tabla">
                   <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th></tr></thead>
                   <tbody>
@@ -248,7 +248,7 @@ export default function FichaCredito() {
 
           <div className="dc-tarjeta">
             <Titulo texto="Saldo y mora por día" />
-            <div style={{ maxHeight: 300, overflow: 'auto' }}>
+            <div>
               <table className="dc-tabla">
                 <thead><tr><th>Fecha</th><th>Saldo</th><th>Días de mora</th><th>Bucket</th></tr></thead>
                 <tbody>

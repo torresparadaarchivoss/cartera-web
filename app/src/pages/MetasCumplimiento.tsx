@@ -15,6 +15,9 @@ import type { Data, Layout } from 'plotly.js'
 // su fila Total, ranking y gráfico. Pendiente: embudo de gestión (agentes) y cumplimiento diario.
 
 const VISTAS = ['Agentes de call center', 'Visitadores'] as const
+const DIAS = ['Sin sábados', 'Con sábados'] as const
+// Fecha aaaa-mm-dd → sábado (día 6 en JavaScript). Se usa con fechas locales, sin zona horaria.
+const esSabado = (iso: string) => new Date(`${iso}T12:00:00`).getDay() === 6
 const MOSTRAR = ['% de la meta', 'Cantidad'] as const
 const UMBRAL_VERDE = 1
 const UMBRAL_AMARILLO = 0.8
@@ -48,8 +51,17 @@ export default function MetasCumplimiento() {
   const [usuarios, setUsuarios] = useState<Usuario[] | null>(null)
   const [asig, setAsig] = useState<Asignacion[]>([])
   const [metas, setMetas] = useState<(MetaUsuario & { derivada?: boolean })[]>([])
-  const [gestiones, setGestiones] = useState<datos.GestionMes[] | null>(null)
-  const [visitas, setVisitas] = useState<datos.VisitaDetalle[] | null>(null)
+  const [gestionesBase, setGestiones] = useState<datos.GestionMes[] | null>(null)
+  const [visitasBase, setVisitas] = useState<datos.VisitaDetalle[] | null>(null)
+  // Filtro de días: siempre hay una opción activa. Por defecto los sábados no cuentan en ninguna cifra de la página.
+  const [dias, setDias] = useState<(typeof DIAS)[number]>('Sin sábados')
+  const conSabados = dias === 'Con sábados'
+  const gestiones = useMemo(
+    () => (gestionesBase && !conSabados ? gestionesBase.filter((g) => !esSabado(g.fecha_actividad.slice(0, 10))) : gestionesBase),
+    [gestionesBase, conSabados])
+  const visitas = useMemo(
+    () => (visitasBase && !conSabados ? visitasBase.filter((v) => !esSabado(v.fecha_visita.slice(0, 10))) : visitasBase),
+    [visitasBase, conSabados])
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -160,6 +172,7 @@ export default function MetasCumplimiento() {
       <div className="dc-tarjeta">
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-end', marginBottom: 8 }}>
           <Radios etiqueta="Vista" opciones={[...VISTAS]} valor={vista} onChange={(v) => setVista(v)} />
+          <Radios etiqueta="Días" opciones={[...DIAS]} valor={dias} onChange={(v) => setDias(v)} />
           <label style={{ fontSize: 13 }}>
             <input type="checkbox" checked={verInactivos} onChange={(e) => setVerInactivos(e.target.checked)} /> Inactivos
           </label>
