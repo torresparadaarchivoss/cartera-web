@@ -103,21 +103,38 @@ export default function GestionCobros() {
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    let vigente = true
     Promise.all([adm.usuarios(), adm.asignaciones()])
       .then(([u, a]) => {
+        if (!vigente) return
         setUsuarios(u)
         setAsigs(a)
       })
-      .catch((e: Error) => setError(e.message))
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
   }, [])
 
   useEffect(() => {
     if (!corte) return
-    adm.metasUsuario(corte.slice(0, 7)).then(setMetasMes).catch((e: Error) => setError(e.message))
+    let vigente = true
+    adm.metasUsuario(corte.slice(0, 7))
+      .then((m) => vigente && setMetasMes(m))
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
   }, [corte])
 
   useEffect(() => {
-    datos.pagosMes().then(setPagos).catch((e: Error) => setError(e.message))
+    let vigente = true
+    datos.pagosMes()
+      .then((p) => vigente && setPagos(p))
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
   }, [])
 
   useEffect(() => {

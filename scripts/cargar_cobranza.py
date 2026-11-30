@@ -20,6 +20,7 @@ Idempotente: vuelve a correrlo las veces que haga falta; hace upsert por (credit
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import os
 import sys
@@ -128,11 +129,17 @@ def limites_mes(anio: int, mes: int) -> tuple[dt.date, dt.date]:
     return ini, fin
 
 
-def conexion_origen() -> pyodbc.Connection:
+@contextlib.contextmanager
+def conexion_origen():
+    """Conexión a MCCOLLECT que se cierra al salir del bloque (el with de pyodbc solo hace commit, no cierra)."""
     cadena = os.environ.get("MCCOLLECT_CONN", "").strip()
     if not cadena:
         sys.exit("Falta la variable de entorno MCCOLLECT_CONN (cadena ODBC a MCCOLLECT).")
-    return pyodbc.connect(cadena, timeout=30)
+    con = pyodbc.connect(cadena, timeout=30)
+    try:
+        yield con
+    finally:
+        con.close()
 
 
 def leer_cartera(ini: dt.date, fin: dt.date) -> pd.DataFrame:

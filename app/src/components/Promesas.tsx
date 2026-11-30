@@ -33,12 +33,19 @@ export default function Promesas({ corte, filtros }: Props) {
   const [pagado, setPagado] = useState<number | null>(null)
   const [sec, setSec] = useState<FiltrosSeccion>({ supervisor: [], gestor: [], top: 'Todas' })
   const [gestores, setGestores] = useState<string[]>([])
+  const [errorGestores, setErrorGestores] = useState<string | null>(null)
   const nombres = useNombres()
   const [estPro, setEstPro] = useState<string[]>([])
   const { opciones } = useDatos()
 
   useEffect(() => {
-    datos.promesaGestores().then(setGestores).catch(() => undefined)
+    let vigente = true
+    datos.promesaGestores()
+      .then((g) => vigente && setGestores(g))
+      .catch((e: Error) => vigente && setErrorGestores(e.message))
+    return () => {
+      vigente = false
+    }
   }, [])
 
   useEffect(() => {
@@ -114,7 +121,7 @@ export default function Promesas({ corte, filtros }: Props) {
   return (
     <>
       <Titulo texto="Promesas"
-        ayuda="En vivo: la foto de cartera del día se toma antes de que empiece la gestión, así que aquí se suman también las promesas registradas durante el día. Vencidas: promesas del mes con fecha de pago anterior al corte, registradas hasta ayer. Promesas activas: todas las promesas (repromesas incluidas) con fecha de pago desde el corte. Promesado del mes: todas las promesas del mes, con repromesas. Monto pagado: pendiente de esta versión." />
+        ayuda="En vivo: la foto de cartera del día se toma antes de que empiece la gestión, así que aquí se suman también las promesas registradas durante el día. Vencidas: promesas del mes con fecha de pago anterior al corte, registradas hasta ayer. Promesas activas: todas las promesas (repromesas incluidas) con fecha de pago desde el corte. Promesado del mes: todas las promesas del mes, con repromesas." />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12, marginBottom: 8, maxWidth: 900 }}>
         <MultiSelect etiqueta="Supervisor" opciones={opciones?.supervisor ?? []} valor={sec.supervisor}
           formato={(v) => v || '(sin dato)'} onChange={(v) => setSec({ ...sec, supervisor: v })} />
@@ -160,6 +167,7 @@ export default function Promesas({ corte, filtros }: Props) {
       />}
 
       {errorSerie && <div className="error-pantalla">La tendencia por día no se pudo cargar: {errorSerie}</div>}
+      {errorGestores && <div className="error-pantalla">La lista de gestores no se pudo cargar: {errorGestores}</div>}
       {serie && (
         <Grafico
           titulo={`Promesas del día y activas al cierre · ${medidaTexto}`}

@@ -410,8 +410,8 @@ export default function CuentasGestionar() {
 <div className="ventana">        <table className="dc-tabla">
           <thead><tr><th>Fecha</th><th>Crédito</th><th>Agente</th><th>Acción</th><th>Resultado</th><th>Contacto</th><th>RPC</th><th>Promesa</th><th>Monto prometido</th><th>Fecha de promesa</th><th>Estado de promesa</th></tr></thead>
           <tbody>
-            {gestVista.map((g, i) => (
-              <tr key={i}>
+            {gestVista.map((g) => (
+              <tr key={`${g.credito}|${g.fecha_actividad}|${g.usuario}|${g.accion}|${g.resultado}`}>
                 <td>{fecha(g.fecha_actividad.slice(0, 10))}</td><td>{g.credito}</td><td>{nombreDe(nombres, g.usuario)}</td><td>{g.accion}</td>
                 <td>{g.resultado}</td><td>{g.contacto ? 'Sí' : 'No'}</td><td>{g.rpc ? 'Sí' : 'No'}</td><td>{g.promesa ? 'Sí' : 'No'}</td>
                 <td>{dinero(g.monto_promesa)}</td><td>{g.fecha_promesa ? fecha(g.fecha_promesa) : '—'}</td><td>{g.estado_promesa || '—'}</td>
@@ -461,8 +461,8 @@ export default function CuentasGestionar() {
 <div className="ventana">        <table className="dc-tabla">
           <thead><tr><th>Fecha</th><th>Crédito</th><th>Visitador</th><th>Acción</th><th>Resultado</th><th>Causa de no pago</th><th>Parentesco</th><th>Fotos</th><th>Km</th></tr></thead>
           <tbody>
-            {vis.map((v, i) => (
-              <tr key={i}>
+            {vis.map((v) => (
+              <tr key={`${v.credito}|${v.fecha_visita}|${v.visitador}|${v.resultado}`}>
                 <td>{fecha(v.fecha_visita.slice(0, 10))}</td><td>{v.credito}</td><td>{nombreDe(nombres, v.visitador)}</td><td>{v.accion}</td>
                 <td>{v.resultado}</td><td>{v.causa_no_pago}</td><td>{v.parentesco}</td><td>{entero(v.num_fotos)}</td>
                 <td>{v.kilometros === null ? '—' : entero(v.kilometros)}</td>

@@ -30,14 +30,26 @@ export default function Layout() {
   const [oculto, setOculto] = useState(() => localStorage.getItem('menuOculto') === '1')
   const [ultima, setUltima] = useState<string | null>(null)
   useEffect(() => {
-    datos.ultimaCarga().then(setUltima).catch(() => setUltima(null))
+    let vigente = true
+    datos.ultimaCarga()
+      .then((u) => vigente && setUltima(u))
+      .catch((e: Error) => {
+        console.error('No se pudo leer la última carga:', e.message)
+        if (vigente) setUltima(null)
+      })
+    return () => {
+      vigente = false
+    }
   }, [])
-  const alternar = () => {
-    setOculto((v) => {
-      localStorage.setItem('menuOculto', v ? '0' : '1')
-      return !v
-    })
-  }
+  // La preferencia del menú se guarda fuera del cambio de estado (sin efectos secundarios en el setState).
+  useEffect(() => {
+    try {
+      localStorage.setItem('menuOculto', oculto ? '1' : '0')
+    } catch {
+      // Sin almacenamiento disponible, el menú igual funciona; solo no recuerda la preferencia.
+    }
+  }, [oculto])
+  const alternar = () => setOculto((v) => !v)
 
   return (
     <>

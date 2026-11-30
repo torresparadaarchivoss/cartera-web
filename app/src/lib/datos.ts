@@ -409,11 +409,14 @@ export interface VisitaDetalle {
 
 // Consultas por lotes de créditos (la URL no admite listas muy largas). Cada lote se pagina: la base devuelve
 // como máximo 1,000 filas por consulta.
-async function porLotes<T>(creditos: string[], tabla: string, columnas: string, orden: string): Promise<T[]> {
+// El desempate debe ser una columna única (id) para que las páginas no repitan ni pierdan filas.
+async function porLotes<T>(creditos: string[], tabla: string, columnas: string, orden: string, desempate = 'id'): Promise<T[]> {
   const lotes: string[][] = []
   for (let i = 0; i < creditos.length; i += 300) lotes.push(creditos.slice(i, i + 300))
   const partes = await Promise.all(lotes.map((lote) => paginar<T>((desde) =>
-    supabase.from(tabla).select(columnas).in('credito', lote).order(orden, { ascending: false }).range(desde, desde + 999) as unknown as PromiseLike<{ data: T[] | null; error: { message: string } | null }>)))
+    supabase.from(tabla).select(columnas).in('credito', lote)
+      .order(orden, { ascending: false }).order(desempate, { ascending: true })
+      .range(desde, desde + 999) as unknown as PromiseLike<{ data: T[] | null; error: { message: string } | null }>)))
   return partes.flat()
 }
 
@@ -451,7 +454,7 @@ export interface UbicacionDetalle {
 
 export function clientesDe(creditos: string[]): Promise<ClienteDetalle[]> {
   return porLotes<ClienteDetalle>(creditos, 'cliente_loantape',
-    'credito, nombre_deudor, edad, genero, salario, profesion, ubicacion, dire_trabajo, ciudad', 'credito')
+    'credito, nombre_deudor, edad, genero, salario, profesion, ubicacion, dire_trabajo, ciudad', 'credito', 'credito')
 }
 
 export function ubicacionesDe(creditos: string[]): Promise<UbicacionDetalle[]> {
@@ -460,9 +463,13 @@ export function ubicacionesDe(creditos: string[]): Promise<UbicacionDetalle[]> {
 }
 
 // Visitas del mes completas (el listado de la base pasa de 1,000 filas: se pagina).
-async function todasLasFilas<T>(tabla: string, columnas: string, orden: string): Promise<T[]> {
-  return memo(`tabla:${tabla}:${columnas}`, () => paginar<T>((desde) =>
-    supabase.from(tabla).select(columnas).order(orden, { ascending: true }).range(desde, desde + 999) as unknown as PromiseLike<{ data: T[] | null; error: { message: string } | null }>))
+async function todasLasFilas<T>(tabla: string, columnas: string, orden: string, desempate: string | string[] = 'id'): Promise<T[]> {
+  const claves = [orden, ...(Array.isArray(desempate) ? desempate : [desempate])]
+  return memo(`tabla:${tabla}:${columnas}`, () => paginar<T>((desde) => {
+    let consulta = supabase.from(tabla).select(columnas)
+    for (const c of claves) consulta = consulta.order(c, { ascending: true })
+    return consulta.range(desde, desde + 999) as unknown as PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+  }))
 }
 
 export function visitasMes(): Promise<VisitaDetalle[]> {
@@ -596,12 +603,13 @@ export interface CoreoFpdFila {
 const COLUMNAS_EPISODIO = 'credito, fecha_entrada, segmento, clase, gestor, supervisor, tipo_credito, tipo_legal, nombre_mod, bucket_entrada, saldo_entrada, semana, estado, coreografia, paso_gestion_d1, paso_acuerdo_d1, paso_visita, paso_combinado, paso_promesa_pago, paso_fallido, dias_desde_fallo, dias_sin_gestion_max, dias_promesa_pago, gestiones_cc, gestiones_campo, alerta_sin_gestion, recup_plazo, fuera_alcance, accion'
 
 export function coreoEpisodios(): Promise<CoreoEpisodio[]> {
-  return todasLasFilas<CoreoEpisodio>('coreo_episodio', COLUMNAS_EPISODIO, 'fecha_entrada')
+  // Sin id: la clave de desempate es (credito, fecha_entrada), que identifica cada episodio.
+  return todasLasFilas<CoreoEpisodio>('coreo_episodio', COLUMNAS_EPISODIO, 'fecha_entrada', ['credito'])
 }
 
 export function coreoFpd(): Promise<CoreoFpdFila[]> {
   return todasLasFilas<CoreoFpdFila>('coreo_fpd',
-    'credito, primera_cuota, fecha_renov, saldopagare, nombre_mod, fecha_evaluacion, vence_corte, fpd, clase, supervisor, gestor', 'credito')
+    'credito, primera_cuota, fecha_renov, saldopagare, nombre_mod, fecha_evaluacion, vence_corte, fpd, clase, supervisor, gestor', 'credito', ['fecha_evaluacion'])
 }
 
 export async function coreoConfig(periodo: string): Promise<Record<string, number>> {

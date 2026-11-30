@@ -260,8 +260,8 @@ export default function ComisionesCampo() {
                 <th>Tasa</th><th>Comisión</th><th>Paga cuota</th><th>Código de visita</th></tr>
             </thead>
             <tbody>
-              {cuentasCalc.map((c, i) => (
-                <tr key={i}>
+              {cuentasCalc.map((c) => (
+                <tr key={`${c.usuario}|${c.credito}|${c.fecha_asignacion}`}>
                   <td>{c.equipo}</td><td>{nombres.get(c.usuario) ?? c.usuario}</td><td>{c.credito}</td><td>{fecha(c.fecha_asignacion)}</td>
                   <td>{c.visita_valida ? 'Sí' : 'No'}</td><td>{c.categoria}</td><td>{dinero(c.saldo, 2)}</td><td>{dinero(c.cuota, 2)}</td>
                   <td>{dinero(c.recaudo_meta, 2)}</td><td>{dinero(c.recaudo, 2)}</td><td>{dinero(c.recaudo_dmt, 2)}</td>

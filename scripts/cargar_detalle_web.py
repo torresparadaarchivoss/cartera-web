@@ -21,6 +21,7 @@ Uso (desde scripts/):
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import os
 import sys
@@ -59,13 +60,19 @@ RUTA_INTERNA, RUTA_FORANEA, SIN_DATO = "Ruta Interna", "Ruta Foránea", "Sin dat
 CLAVES_INTERNA = ("SAN SALVADOR", "SANTA TECLA")
 
 
+@contextlib.contextmanager
 def conexion_master():
+    """Conexión a la base Master (visitas) que se cierra al salir del bloque."""
     import pyodbc  # noqa: E402
 
     cadena = os.environ.get("MASTER_CONN", "").strip()
     if not cadena:
         sys.exit("Falta la variable de entorno MASTER_CONN (cadena ODBC a la base Master, para las visitas).")
-    return pyodbc.connect(cadena, timeout=30)
+    con = pyodbc.connect(cadena, timeout=30)
+    try:
+        yield con
+    finally:
+        con.close()
 
 
 # ----------------------------------------------------------------------------- gestiones

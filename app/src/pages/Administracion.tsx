@@ -77,7 +77,12 @@ export default function Administracion() {
   }
   useEffect(cargarBase, [])
 
-  if (error) return <div className="error-pantalla">No se pudo cargar la administración: {error}</div>
+  if (error) return (
+    <div className="error-pantalla">
+      No se pudo cargar la administración: {error}{' '}
+      <button className="boton secundario" onClick={cargarBase}>Reintentar</button>
+    </div>
+  )
   if (!usuarios || !asig) return <p className="vacio">Cargando la administración…</p>
 
   return (

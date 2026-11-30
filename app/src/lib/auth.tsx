@@ -43,8 +43,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setPerfil(null)
         return
       }
-      const { data: paises } = await supabase.rpc('paises_del_usuario')
+      const { data: paises, error: errorPaises } = await supabase.rpc('paises_del_usuario')
       if (!vigente) return
+      if (errorPaises) {
+        // Sin la lista de países no se puede verificar el acceso: no se entra con un perfil incompleto.
+        console.error('No se pudieron cargar los países del usuario:', errorPaises.message)
+        setPerfil(null)
+        return
+      }
       setPerfil({ ...data, paises: (paises as string[] | null) ?? [] })
     }
 
