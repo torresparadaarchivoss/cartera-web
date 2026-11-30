@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth'
 import { useDatos } from '../lib/contexto'
 import * as datos from '../lib/datos'
 import type { CuentaListado, UbicacionDetalle, VisitaDetalle } from '../lib/datos'
-import { dinero, entero, fecha, pct } from '../lib/formato'
+import { decimal, dinero, entero, fecha, pct } from '../lib/formato'
 import { FilaKpi, Grafico, Kpi, Nota, Plot, Tabla, Titulo, Ayuda } from '../components/Bloques'
 import { MultiSelect, Radios, SelectBox } from '../components/Selectores'
 import type { Data, Layout } from 'plotly.js'
@@ -225,7 +225,7 @@ export default function VisitasCampo() {
   }
   const cabeceras = [
     { etiqueta: 'Visitas', formato: entero }, { etiqueta: 'Créditos visitados', formato: entero },
-    { etiqueta: 'Días activos', formato: entero }, { etiqueta: 'Visitas por día', formato: (x: number | null) => (x === null ? '—' : x.toFixed(1)) },
+    { etiqueta: 'Días activos', formato: entero }, { etiqueta: 'Visitas por día', formato: (x: number | null) => decimal(x, 1) },
     { etiqueta: 'Kilómetros', formato: (x: number | null) => (x === null ? '—' : x.toLocaleString('es-SV', { maximumFractionDigits: 1 })) },
     { etiqueta: 'Fotos', formato: entero }, { etiqueta: 'Promesas', formato: entero }, { etiqueta: '% promesa', formato: (x: number | null) => pct(x) },
   ]

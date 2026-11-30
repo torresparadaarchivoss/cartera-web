@@ -84,12 +84,11 @@ def preparar_cliente(lt: pd.DataFrame) -> pd.DataFrame:
     return out.drop_duplicates("credito", keep="last")[CLIENTE]
 
 
-def _valor(v):
-    if v is None or (isinstance(v, float) and pd.isna(v)) or v is pd.NaT:
+def valor_sql(v):
+    """Valor de pandas/numpy listo para psycopg: nulos (None, NaN, NaT, pd.NA) → None; escalares numpy → Python."""
+    if v is None or v is pd.NA or v is pd.NaT or (isinstance(v, float) and v != v):
         return None
-    if hasattr(v, "item"):
-        return v.item()
-    return v
+    return v.item() if hasattr(v, "item") else v
 
 
 def usuario_de_nombre(nombre) -> str:
@@ -167,7 +166,7 @@ def cargar_detalle(gestion: pd.DataFrame, visita: pd.DataFrame, cliente: pd.Data
                 gestion = pd.concat([gestion, prev_promesas], ignore_index=True)
             with cur.copy(f"copy public.gestion ({', '.join(GESTION)}) from stdin") as cp:
                 for fila in gestion.itertuples(index=False):
-                    cp.write_row([_valor(v) for v in fila])
+                    cp.write_row([valor_sql(v) for v in fila])
             if desde is None:
                 cur.execute("delete from public.visita_ubicacion")
             else:
@@ -175,11 +174,11 @@ def cargar_detalle(gestion: pd.DataFrame, visita: pd.DataFrame, cliente: pd.Data
                 ubicacion = ubicacion[ubicacion["fecha_visita"].dt.date >= desde]
             with cur.copy(f"copy public.visita_ubicacion ({', '.join(UBICACION)}) from stdin") as cp:
                 for fila in ubicacion.itertuples(index=False):
-                    cp.write_row([_valor(v) for v in fila])
+                    cp.write_row([valor_sql(v) for v in fila])
             cur.execute("delete from public.cliente_loantape")
             with cur.copy(f"copy public.cliente_loantape ({', '.join(CLIENTE)}) from stdin") as cp:
                 for fila in cliente.itertuples(index=False):
-                    cp.write_row([_valor(v) for v in fila])
+                    cp.write_row([valor_sql(v) for v in fila])
             if desde is None:
                 cur.execute("delete from public.visita")
             else:
@@ -187,7 +186,7 @@ def cargar_detalle(gestion: pd.DataFrame, visita: pd.DataFrame, cliente: pd.Data
                 visita = visita[visita["fecha_visita"].dt.date >= desde]
             with cur.copy(f"copy public.visita ({', '.join(VISITA)}) from stdin") as cp:
                 for fila in visita.itertuples(index=False):
-                    cp.write_row([_valor(v) for v in fila])
+                    cp.write_row([valor_sql(v) for v in fila])
             if usuarios is not None:
                 r = sincronizar_usuarios(cur, *usuarios)
                 print(f"Usuarios: altas agente {r['altas_agente']}, altas visitador {r['altas_visitador']}, "

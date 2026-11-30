@@ -15,6 +15,11 @@ export function dinero(x: number | null | undefined, decimales = 0): string {
   return x < 0 ? `-$${conMiles(-x, decimales)}` : `$${conMiles(x, decimales)}`
 }
 
+// Decimales con separador de miles; nulo = guion.
+export function decimal(x: number | null | undefined, decimales = 1): string {
+  return vacio(x) ? '—' : conMiles(x, decimales)
+}
+
 export function entero(x: number | null | undefined): string {
   return vacio(x) ? '—' : conMiles(x, 0)
 }

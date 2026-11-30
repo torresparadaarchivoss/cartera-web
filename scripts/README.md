@@ -18,6 +18,8 @@ Se definen en la sesión de PowerShell, nunca en archivos del repo:
 
 - `MCCOLLECT_CONN`: cadena ODBC a MCCOLLECT. Es la misma que usa el Streamlit (`DWH_CONN`), o la armada con DRIVER, SERVER y DATABASE. Con usuario y contraseña de SQL Server van `UID` y `PWD` en lugar de `Trusted_Connection=yes`.
 - `SUPABASE_DB_URL`: cadena de conexión Postgres del proyecto. Está en Supabase → Project Settings → Database → Connection string. Incluye la contraseña de la base; no la pegues en ningún archivo.
+- `MASTER_CONN`: cadena ODBC a la base Master (visitas). Misma forma que `MCCOLLECT_CONN`, cambiando `Database=`.
+- `VISITAS_LINKED_SERVER` (opcional): servidor vinculado de visitas. Si no existe, el detalle usa el valor por defecto del tablero original (`SRV-MATINA`), que está en `cargar_detalle_web.py` como `LINKED_VISITAS_DEFECTO`. Para cambiarlo sin tocar el código, define esta variable.
 
 ## Uso
 

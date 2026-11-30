@@ -30,6 +30,7 @@ import psycopg
 import pyodbc
 
 import gestion_cobranza as gc
+from carga_supabase import valor_sql
 
 # Misma consulta de cartera que database/cartera_queries.py del Streamlit (PAIS = 'el salvador').
 # Los parámetros :ini y :fin se cambian por ? (pyodbc) en el mismo orden.
@@ -236,13 +237,6 @@ def leer_promesas(ini: dt.date, fin: dt.date, cartera: pd.DataFrame) -> pd.DataF
     return gc.promesas_filas(del_mes, previas, pd.Timestamp(ini))
 
 
-def _valor_sql(v):
-    """Convierte un valor de pandas/numpy a algo que psycopg acepte; nulos → None."""
-    if v is None or v is pd.NA or v is pd.NaT:
-        return None
-    if isinstance(v, float) and v != v:  # NaN
-        return None
-    return v.item() if hasattr(v, "item") else v
 
 
 def resumen(df: pd.DataFrame, ini: dt.date) -> None:
@@ -295,7 +289,7 @@ def cargar_supabase(df: pd.DataFrame, ini: dt.date, promesas: pd.DataFrame, esta
             cur.execute("alter table stg_cobranza drop column id, drop column cargado_en")
             with cur.copy(f"copy stg_cobranza ({', '.join(todas)}) from stdin") as cp:
                 for fila in df[todas].itertuples(index=False):
-                    cp.write_row([_valor_sql(v) for v in fila])
+                    cp.write_row([valor_sql(v) for v in fila])
             cambios = ",\n                  ".join(f"{c} = excluded.{c}" for c in todas if c not in ("credito", "f_reporte"))
             cur.execute(f"""
                 insert into public.cobranza_diaria ({', '.join(todas)})
@@ -308,7 +302,7 @@ def cargar_supabase(df: pd.DataFrame, ini: dt.date, promesas: pd.DataFrame, esta
             cur.execute("delete from public.promesa")
             with cur.copy("copy public.promesa (credito, fecha_gestion, fecha_promesa, monto, del_mes) from stdin") as cp:
                 for fila in promesas.itertuples(index=False):
-                    cp.write_row([_valor_sql(v) for v in fila])
+                    cp.write_row([valor_sql(v) for v in fila])
             # Pagos del mes: completos, o desde el día incremental.
             if desde is None:
                 cur.execute("delete from public.pago")
@@ -318,7 +312,7 @@ def cargar_supabase(df: pd.DataFrame, ini: dt.date, promesas: pd.DataFrame, esta
             with cur.copy(f"copy public.pago ({', '.join(COLUMNAS_PAGO_TABLA)}) from stdin") as cp:
                 solo_fecha = pagos.assign(fecha=pd.to_datetime(pagos["fecha"]).dt.date)
                 for fila in solo_fecha[COLUMNAS_PAGO_TABLA].itertuples(index=False):
-                    cp.write_row([_valor_sql(v) for v in fila])
+                    cp.write_row([valor_sql(v) for v in fila])
             # Estado de promesas por día y crédito: completo, o desde el día incremental.
             if desde is None:
                 cur.execute("delete from public.promesa_dia")
@@ -328,7 +322,7 @@ def cargar_supabase(df: pd.DataFrame, ini: dt.date, promesas: pd.DataFrame, esta
             with cur.copy(f"copy public.promesa_dia ({', '.join(COLUMNAS_ESTADO)}) from stdin") as cp:
                 solo_fecha = estado.assign(f_reporte=pd.to_datetime(estado["f_reporte"]).dt.date)
                 for fila in solo_fecha[COLUMNAS_ESTADO].itertuples(index=False):
-                    cp.write_row([_valor_sql(v) for v in fila])
+                    cp.write_row([valor_sql(v) for v in fila])
             # Ventana de 1 mes: se borra lo anterior al mes cargado.
             cur.execute("delete from public.cobranza_diaria where f_reporte < %s", (ini,))
             cur.execute("analyze public.cobranza_diaria")

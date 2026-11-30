@@ -3,7 +3,7 @@ import { nombreDe, useNombres } from '../lib/nombres'
 import { useDatos } from '../lib/contexto'
 import * as datos from '../lib/datos'
 import type { CuentaListado, GestionMes } from '../lib/datos'
-import { dinero, entero, fecha, pct } from '../lib/formato'
+import { decimal, dinero, entero, fecha, pct } from '../lib/formato'
 import { FilaKpi, Grafico, Kpi, Nota, Plot, Tabla, Titulo, Ayuda } from '../components/Bloques'
 import { Radios, SelectBox } from '../components/Selectores'
 import type { Data, Layout } from 'plotly.js'
@@ -76,9 +76,9 @@ const CABECERAS_AGENTE = [
   { etiqueta: 'Gestiones', formato: entero }, { etiqueta: 'Créditos gestionados', formato: entero },
   { etiqueta: 'Contactos', formato: entero }, { etiqueta: 'RPC', formato: entero }, { etiqueta: 'Promesas', formato: entero },
   { etiqueta: 'Monto prometido', formato: (x: number | null) => dinero(x) },
-  { etiqueta: 'Intentos por crédito', formato: (x: number | null) => (x === null ? '—' : x.toFixed(1)) },
+  { etiqueta: 'Intentos por crédito', formato: (x: number | null) => decimal(x, 1) },
   { etiqueta: 'Días activos', formato: entero },
-  { etiqueta: 'Gestiones por día activo', formato: (x: number | null) => (x === null ? '—' : x.toFixed(1)) },
+  { etiqueta: 'Gestiones por día activo', formato: (x: number | null) => decimal(x, 1) },
   { etiqueta: '% contacto', formato: (x: number | null) => pct(x) },
   { etiqueta: '% RPC', formato: (x: number | null) => pct(x) },
   { etiqueta: '% promesa', formato: (x: number | null) => pct(x) },
