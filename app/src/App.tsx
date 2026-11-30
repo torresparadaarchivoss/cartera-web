@@ -8,18 +8,33 @@ import ErrorBoundary from './components/ErrorBoundary'
 import Login from './pages/Login'
 
 // Cada página se carga al abrirla (no todas al entrar): el primer cargado es más liviano.
-const Resumen = lazy(() => import('./pages/Resumen'))
-const Cartera = lazy(() => import('./pages/Cartera'))
-const Recuperacion = lazy(() => import('./pages/Recuperacion'))
-const RollRates = lazy(() => import('./pages/RollRates'))
-const CuentasGestionar = lazy(() => import('./pages/CuentasGestionar'))
-const VisitasCampo = lazy(() => import('./pages/VisitasCampo'))
-const GestionCobros = lazy(() => import('./pages/GestionCobros'))
-const FichaCredito = lazy(() => import('./pages/FichaCredito'))
-const Administracion = lazy(() => import('./pages/Administracion'))
-const MetasCumplimiento = lazy(() => import('./pages/MetasCumplimiento'))
-const ComisionesCampo = lazy(() => import('./pages/ComisionesCampo'))
-const CoreografiasGestion = lazy(() => import('./pages/CoreografiasGestion'))
+// Si el sitio se actualizó y el navegador tiene la versión anterior, el archivo de la página ya no existe:
+// en ese caso se recarga una vez para tomar la versión nueva (sin bucle: se marca en sessionStorage).
+function lazyConRecarga<T extends { default: React.ComponentType }>(cargar: () => Promise<T>) {
+  return lazy(() =>
+    cargar().catch((error: unknown) => {
+      const clave = 'recargaPorVersion'
+      if (!sessionStorage.getItem(clave)) {
+        sessionStorage.setItem(clave, '1')
+        window.location.reload()
+        return new Promise<T>(() => undefined) // espera a la recarga
+      }
+      throw error
+    }))
+}
+
+const Resumen = lazyConRecarga(() => import('./pages/Resumen'))
+const Cartera = lazyConRecarga(() => import('./pages/Cartera'))
+const Recuperacion = lazyConRecarga(() => import('./pages/Recuperacion'))
+const RollRates = lazyConRecarga(() => import('./pages/RollRates'))
+const CuentasGestionar = lazyConRecarga(() => import('./pages/CuentasGestionar'))
+const VisitasCampo = lazyConRecarga(() => import('./pages/VisitasCampo'))
+const GestionCobros = lazyConRecarga(() => import('./pages/GestionCobros'))
+const FichaCredito = lazyConRecarga(() => import('./pages/FichaCredito'))
+const Administracion = lazyConRecarga(() => import('./pages/Administracion'))
+const MetasCumplimiento = lazyConRecarga(() => import('./pages/MetasCumplimiento'))
+const ComisionesCampo = lazyConRecarga(() => import('./pages/ComisionesCampo'))
+const CoreografiasGestion = lazyConRecarga(() => import('./pages/CoreografiasGestion'))
 
 // Guarda: sin sesión → /login
 function Protegido({ children }: { children: JSX.Element }) {
