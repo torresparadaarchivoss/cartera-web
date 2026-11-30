@@ -83,10 +83,11 @@ a { color: var(--verde-marca); }
 .dc-kpi {
   background: var(--blanco);
   border: 1px solid var(--linea);
-  border-radius: 12px;
-  padding: 0.75rem 0.95rem 0.8rem;
+  border-radius: 16px;
+  padding: 0.85rem 1rem 0.9rem;
   position: relative;
-  box-shadow: 0 1px 2px rgba(32, 32, 80, 0.04);
+  overflow: hidden;
+  box-shadow: 0 6px 22px rgba(6, 37, 91, 0.07);
 }
 .dc-kpi::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--tono, var(--indigo)); }
 .dc-kpi .e { font-size: 0.8rem; color: var(--gris); font-weight: 600; margin-bottom: 0.2rem; }
@@ -106,12 +107,14 @@ a { color: var(--verde-marca); }
 }
 
 /* Tarjetas de gráfico y tabla */
+/* Tarjetas de marca: bordes redondeados y sombra suave (como la tarjeta del login). */
 .dc-tarjeta {
   background: var(--blanco);
   border: 1px solid var(--linea);
-  border-radius: 10px;
-  padding: 0.6rem;
+  border-radius: 16px;
+  padding: 0.9rem 1rem;
   margin: 0.6rem 0;
+  box-shadow: 0 6px 22px rgba(6, 37, 91, 0.07);
 }
 .dc-tarjeta h3 { margin-top: 0.2rem; }
 
@@ -139,17 +142,23 @@ input, select {
   width: 100%;
   color: var(--indigo);
 }
+/* Botones de marca: verde, redondeados (como «Entrar» del login). Secundario: borde verde. */
 .boton {
   background: var(--verde-marca);
   color: var(--blanco);
-  border: none;
-  border-radius: 8px;
-  padding: 9px 16px;
+  border: 1.5px solid var(--verde-marca);
+  border-radius: 999px;
+  padding: 9px 20px;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
+  transition: background 0.15s, color 0.15s;
 }
-.boton:hover { background: var(--indigo); }
+.boton:hover { background: var(--indigo); border-color: var(--indigo); }
+.boton:focus-visible { outline: 3px solid rgba(0, 164, 224, 0.5); outline-offset: 2px; }
+.boton:disabled { opacity: 0.5; cursor: not-allowed; }
+.boton.secundario { background: var(--blanco); color: var(--verde-marca); }
+.boton.secundario:hover { background: var(--verde-marca); color: var(--blanco); border-color: var(--verde-marca); }
 
 .error-pantalla { border-left: 4px solid var(--rojo); background: #fde8e9; padding: 14px; border-radius: 8px; }
 .vacio { color: var(--gris); padding: 1rem; }
