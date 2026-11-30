@@ -16,8 +16,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-PYTHON_ORIGEN = Path(r"C:\Users\jctorresp\Videos\dashboard_cartera\.venv\Scripts\python.exe")
 AQUI = Path(__file__).resolve().parent
+# Python del propio repo (scripts/.venv): los scripts de carga ya no dependen del tablero Streamlit.
+PYTHON_CARGA = AQUI / ".venv" / "Scripts" / "python.exe"
 BLOQUEO = AQUI / ".carga_en_curso"
 TIMEOUT_PASO_S = 45 * 60  # cada paso (cobranza, detalle) tiene como máximo 45 min
 
@@ -44,7 +45,7 @@ def _registrar(clave: str, estado: str, detalle: str, ahora: dt.datetime) -> Non
 def _correr(script: str, *args: str) -> None:
     # Límite por paso: un SQL Server que no responde no puede dejar el run colgado (y la tarea ocupada) para siempre.
     try:
-        res = subprocess.run([str(PYTHON_ORIGEN), str(AQUI / script), *args], capture_output=True, text=True,
+        res = subprocess.run([str(PYTHON_CARGA), str(AQUI / script), *args], capture_output=True, text=True,
                              encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"},
                              timeout=TIMEOUT_PASO_S)
     except subprocess.TimeoutExpired as exc:
@@ -66,7 +67,7 @@ def main() -> int:
     try:
         _registrar("ultimo_intento", "en curso", f"Mes {mes}", ahora)
         _correr("cargar_cobranza.py", "--mes", mes)
-        _correr("cargar_detalle.py", "--mes", mes)
+        _correr("cargar_detalle_web.py", "--mes", mes)
         fin = dt.datetime.now().astimezone()
         _registrar("ultima_carga_ok", "ok", f"Mes {mes}", fin)
         _registrar("ultimo_intento", "ok", f"Mes {mes}", fin)

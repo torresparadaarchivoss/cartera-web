@@ -6,7 +6,7 @@
 
 $ErrorActionPreference = 'Stop'
 $nombre = 'CarteraCargaHoraria'
-$python = 'C:\Users\jctorresp\Videos\dashboard_cartera\.venv\Scripts\python.exe'
+$python = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 $script = Join-Path $PSScriptRoot 'carga_programada.py'
 $tr = "`"$python`" `"$script`""
 

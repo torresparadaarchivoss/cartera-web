@@ -158,12 +158,24 @@ def leer_cartera(ini: dt.date, fin: dt.date) -> pd.DataFrame:
     return df[COLUMNAS]
 
 
+_LECTURAS: dict = {}
+
+
+def _leer_una_vez(sql: str, params: list | None = None) -> pd.DataFrame:
+    """Lee una consulta del origen una sola vez por corrida. Gestiones del mes y catálogo se usan en dos pasos
+    (gestiones y promesas); así no se traen dos veces desde SQL Server. Devuelve una copia para no mutar la caché."""
+    clave = (sql, tuple(params) if params else ())
+    if clave not in _LECTURAS:
+        with conexion_origen() as con:
+            _LECTURAS[clave] = pd.read_sql_query(sql, con, params=params)
+    return _LECTURAS[clave].copy()
+
+
 def leer_gestion(ini: dt.date, fin: dt.date, cartera: pd.DataFrame) -> pd.DataFrame:
     """Gestiones del mes por crédito y día (marcas del catálogo, del día y acumulados). Réplica verificada en
     gestion_cobranza.py contra el Streamlit."""
-    with conexion_origen() as con:
-        ge = pd.read_sql_query(SQL_GESTIONES, con, params=[ini, fin])
-        cat = pd.read_sql_query(SQL_CODIGOS, con)
+    ge = _leer_una_vez(SQL_GESTIONES, [ini, fin])
+    cat = _leer_una_vez(SQL_CODIGOS)
     ge["fecha_actividad"] = pd.to_datetime(ge["fecha_actividad"], errors="coerce")
     ge["usuario"] = ge["usuario"].fillna("").astype(str)
     cat["tipo_cartera"] = cat["tipo_cartera"].fillna("").astype(str)
@@ -200,10 +212,9 @@ def leer_mora_inicial(ini: dt.date) -> pd.DataFrame:
 def leer_promesas(ini: dt.date, fin: dt.date, cartera: pd.DataFrame) -> pd.DataFrame:
     """Filas de promesa (mes y mes anterior) para la función cartera_promesas. Réplica de services/promesas.py."""
     ini_prev = (ini - dt.timedelta(days=1)).replace(day=1)
-    with conexion_origen() as con:
-        mes = pd.read_sql_query(SQL_GESTIONES, con, params=[ini, fin])
-        prev = pd.read_sql_query(SQL_PROMESAS_PREVIAS, con, params=[ini_prev, ini, ini])
-        cat = pd.read_sql_query(SQL_CODIGOS, con)
+    mes = _leer_una_vez(SQL_GESTIONES, [ini, fin])  # misma consulta que leer_gestion: sale de la caché de la corrida
+    prev = _leer_una_vez(SQL_PROMESAS_PREVIAS, [ini_prev, ini, ini])
+    cat = _leer_una_vez(SQL_CODIGOS)
     cat["tipo_cartera"] = cat["tipo_cartera"].fillna("").astype(str)
     for c in ("gestionada", "contacto", "rpc", "promesa"):
         cat[c] = pd.to_numeric(cat[c], errors="coerce").fillna(0).astype(int)
@@ -241,26 +252,7 @@ def resumen(df: pd.DataFrame, ini: dt.date) -> None:
         print("Aviso: ningún registro tiene días de mora.")
 
 
-METAS_DB = os.environ.get("METAS_DB_PATH", r"C:\Users\jctorresp\Videos\dashboard_cartera\data\metas.sqlite")
-
-
-def leer_metas() -> dict[str, pd.DataFrame]:
-    """Metas de recuperación y recaudo legal del archivo local del Streamlit (solo lectura; sin datos de clientes)."""
-    import sqlite3
-    con = sqlite3.connect(f"file:{METAS_DB}?mode=ro", uri=True)
-    try:
-        return {
-            "metas_bucket": pd.read_sql_query(
-                "select bucket, periodo, indicador, valor_meta from metas_bucket", con),
-            "metas_legal": pd.read_sql_query(
-                "select llave, periodo, indicador, valor_meta from metas_legal", con),
-            "legal_canal": pd.read_sql_query(
-                "select gestor, periodo, canal from legal_canal", con),
-        }
-    finally:
-        con.close()
-
-
+# Metas (metas_bucket, metas_legal, legal_canal) las administra la web en Administración. Este script no las toca.
 COLUMNAS_ESTADO = ["f_reporte", "credito", "estado", "monto", "n_promesas", "saldo_corte", "supervisor",
                    "tipo_credito", "tipo_legal", "tipo_cartera", "fila", "gestor", "top"]
 
@@ -285,7 +277,7 @@ def desde_incremental(ini: dt.date) -> dt.date | None:
 
 
 def cargar_supabase(df: pd.DataFrame, ini: dt.date, promesas: pd.DataFrame, estado: pd.DataFrame,
-                    pagos: pd.DataFrame, metas: dict, desde: dt.date | None = None) -> None:
+                    pagos: pd.DataFrame, desde: dt.date | None = None) -> None:
     url = os.environ.get("SUPABASE_DB_URL", "").strip()
     if not url:
         sys.exit("Falta la variable de entorno SUPABASE_DB_URL.")
@@ -310,14 +302,6 @@ def cargar_supabase(df: pd.DataFrame, ini: dt.date, promesas: pd.DataFrame, esta
             with cur.copy("copy public.promesa (credito, fecha_gestion, fecha_promesa, monto, del_mes) from stdin") as cp:
                 for fila in promesas.itertuples(index=False):
                     cp.write_row([_valor_sql(v) for v in fila])
-            # Metas (configuración del mes): se reemplazan completas.
-            for tabla, cols in (("metas_bucket", ["bucket", "periodo", "indicador", "valor_meta"]),
-                                ("metas_legal", ["llave", "periodo", "indicador", "valor_meta"]),
-                                ("legal_canal", ["gestor", "periodo", "canal"])):
-                cur.execute(f"delete from public.{tabla}")
-                with cur.copy(f"copy public.{tabla} ({', '.join(cols)}) from stdin") as cp:
-                    for fila in metas[tabla][cols].itertuples(index=False):
-                        cp.write_row([_valor_sql(v) for v in fila])
             # Pagos del mes: completos, o desde el día incremental.
             if desde is None:
                 cur.execute("delete from public.pago")
@@ -396,8 +380,6 @@ def main() -> None:
     print(f"Promesas: {len(promesas):,} filas (mes y mes anterior).")
     estado = gc.estado_diario(df, promesas)
     print(f"Estado de promesas por día: {len(estado):,} filas.")
-    metas = leer_metas()
-    print(f"Metas: {sum(len(v) for v in metas.values())} filas.")
     if desde is not None:
         # Incremental: solo se escriben los días desde el último cargado (el cálculo usa todo el mes).
         df = df[df["f_reporte"] >= desde]
@@ -406,7 +388,7 @@ def main() -> None:
         if df.empty:
             print("Sin días nuevos que cargar.")
             return
-    cargar_supabase(df, ini, promesas, estado, pagos_enr, metas, desde)
+    cargar_supabase(df, ini, promesas, estado, pagos_enr, desde)
 
 
 if __name__ == "__main__":
