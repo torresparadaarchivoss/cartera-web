@@ -58,7 +58,13 @@ export default function FichaCredito() {
   const [usuarios, setUsuarios] = useState<adm.Usuario[] | null>(null)
 
   useEffect(() => {
-    adm.usuarios().then(setUsuarios).catch((e: Error) => setError(e.message))
+    let vigente = true
+    adm.usuarios()
+      .then((u) => vigente && setUsuarios(u))
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
   }, [])
 
   useEffect(() => {

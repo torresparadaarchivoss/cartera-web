@@ -77,13 +77,17 @@ export default function Administracion() {
   }
   useEffect(cargarBase, [])
 
-  if (error) return (
+  // Un error de usuarios o asignaciones no tumba la página: solo afecta a las secciones que los necesitan.
+  const sinBase = !usuarios || !asig
+  const avisoBase = error && (
     <div className="error-pantalla">
-      No se pudo cargar la administración: {error}{' '}
+      No se pudieron cargar usuarios y asignaciones: {error}{' '}
       <button className="boton secundario" onClick={cargarBase}>Reintentar</button>
     </div>
   )
-  if (!usuarios || !asig) return <p className="vacio">Cargando la administración…</p>
+  const sinDatos = error
+    ? <p className="vacio">Esta sección necesita usuarios y asignaciones. Reintenta arriba.</p>
+    : <p className="vacio">Cargando la administración…</p>
 
   return (
     <div className="adm">
@@ -99,19 +103,22 @@ export default function Administracion() {
             onClick={() => { setAviso(null); setSeccion(s) }}>{s}</button>
         ))}
       </nav>
+      {avisoBase}
       {aviso && <div className="adm-aviso">{aviso}</div>}
-      {seccion === 'Usuarios' && <SeccionUsuarios usuarios={usuarios} onGuardado={(m) => { setAviso(m); cargarBase() }} />}
-      {seccion === 'Asignación' && periodo && (
-        <SeccionAsignacion periodo={periodo} usuarios={usuarios} asig={asig}
-          onGuardado={(m) => { setAviso(m); cargarBase() }} />
-      )}
-      {seccion === 'Metas por usuario' && periodo && (
-        <SeccionMetasUsuario periodo={periodo} usuarios={usuarios} asig={asig} onGuardado={(m) => setAviso(m)} />
-      )}
+      {seccion === 'Usuarios' && (sinBase
+        ? sinDatos
+        : <SeccionUsuarios usuarios={usuarios} onGuardado={(m) => { setAviso(m); cargarBase() }} />)}
+      {seccion === 'Asignación' && periodo && (sinBase
+        ? sinDatos
+        : <SeccionAsignacion periodo={periodo} usuarios={usuarios} asig={asig}
+            onGuardado={(m) => { setAviso(m); cargarBase() }} />)}
+      {seccion === 'Metas por usuario' && periodo && (sinBase
+        ? sinDatos
+        : <SeccionMetasUsuario periodo={periodo} usuarios={usuarios} asig={asig} onGuardado={(m) => setAviso(m)} />)}
       {seccion === 'Metas por bucket' && periodo && <SeccionMetasBucket periodo={periodo} onGuardado={(m) => setAviso(m)} />}
-      {seccion === 'Recaudo legal' && periodo && corte && (
-        <RecaudoLegalAdmin periodo={periodo} corte={corte} usuarios={usuarios} onGuardado={(m) => setAviso(m)} />
-      )}
+      {seccion === 'Recaudo legal' && periodo && corte && (usuarios
+        ? <RecaudoLegalAdmin periodo={periodo} corte={corte} usuarios={usuarios} onGuardado={(m) => setAviso(m)} />
+        : sinDatos)}
       {seccion === 'Parámetros' && periodo && <ParametrosAdmin periodo={periodo} onGuardado={(m) => setAviso(m)} />}
       {seccion === 'Asuetos y presupuesto FPD' && <SeccionAsuetos onGuardado={(m) => setAviso(m)} />}
     </div>
@@ -297,11 +304,19 @@ function SeccionMetasUsuario({ periodo, usuarios, asig, onGuardado }: {
   const [borrador, setBorrador] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
-  const cargar = () => {
+  // version cambia para volver a leer tras guardar; la respuesta de un periodo anterior no pisa la actual.
+  const [version, setVersion] = useState(0)
+  const cargar = () => setVersion((v) => v + 1)
+  useEffect(() => {
+    let vigente = true
     setBorrador({})
-    adm.metasUsuario(periodo).then(setMetas).catch((e: Error) => setError(e.message))
-  }
-  useEffect(cargar, [periodo])
+    adm.metasUsuario(periodo)
+      .then((m) => vigente && setMetas(m))
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
+  }, [periodo, version])
 
   const inds: Ind[] = tipo === 'agente' ? IND_AGENTE : IND_VISITADOR
   const lista = usuarios.filter((u) => u.tipo === tipo && (verInactivos || u.estado === 'activo'))
@@ -396,11 +411,18 @@ function SeccionMetasBucket({ periodo, onGuardado }: { periodo: string; onGuarda
   const [borrador, setBorrador] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
 
-  const cargar = () => {
+  const [version, setVersion] = useState(0)
+  const cargar = () => setVersion((v) => v + 1)
+  useEffect(() => {
+    let vigente = true
     setBorrador({})
-    adm.metasBucket(periodo).then(setMetas).catch((e: Error) => setError(e.message))
-  }
-  useEffect(cargar, [periodo])
+    adm.metasBucket(periodo)
+      .then((m) => vigente && setMetas(m))
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
+  }, [periodo, version])
 
   const valorActual = (b: string, i: string) => {
     if (`${b}|${i}` in borrador) return borrador[`${b}|${i}`]
@@ -491,15 +513,21 @@ function SeccionAsuetos({ onGuardado }: { onGuardado: (m: string) => void }) {
   const [nuevoDesc, setNuevoDesc] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const cargar = () => {
+  const [version, setVersion] = useState(0)
+  const cargar = () => setVersion((v) => v + 1)
+  useEffect(() => {
+    let vigente = true
     Promise.all([adm.asuetos(), adm.presupuestoFpd()])
       .then(([a, p]) => {
+        if (!vigente) return
         setAsuetos(a)
         setPresupuesto(p.map((x) => ({ mes: x.mes, valor: String(x.valor) })))
       })
-      .catch((e: Error) => setError(e.message))
-  }
-  useEffect(cargar, [])
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
+  }, [version])
 
   const agregarAsueto = async () => {
     if (!nuevoFecha) return

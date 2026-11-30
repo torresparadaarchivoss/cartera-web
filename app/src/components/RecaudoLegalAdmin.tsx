@@ -4,6 +4,7 @@ import type { Usuario } from '../lib/administracion'
 import * as datos from '../lib/datos'
 import { CANALES_LEGAL } from '../lib/datos'
 import { Nota, Titulo, Ayuda } from './Bloques'
+import { decimal } from '../lib/formato'
 
 // Recaudo legal en Administración (modules/admin._tab_recaudo_legal): canal por gestor, meta individual y meta por canal.
 
@@ -157,15 +158,15 @@ export default function RecaudoLegalAdmin({ periodo, corte, usuarios, onGuardado
             {filasCanal.map((f) => (
               <tr key={f.c}>
                 <td>{f.c}</td>
-                <td>{f.suma === null ? '—' : f.suma.toFixed(2)}</td>
+                <td>{decimal(f.suma, 2)}</td>
                 <td>
                   <input type="number" min={0} step="0.01" style={{ width: 140 }} value={canalMeta[f.c] ?? ''}
                     onChange={(e) => setCanalMeta({ ...canalMeta, [f.c]: e.target.value })} />
                 </td>
-                <td>{f.usada === null ? '—' : f.usada.toFixed(2)}</td>
+                <td>{decimal(f.usada, 2)}</td>
               </tr>
             ))}
-            <tr className="total"><td>Legal</td><td /><td /><td>{totalLegal.toFixed(2)}</td></tr>
+            <tr className="total"><td>Legal</td><td /><td /><td>{decimal(totalLegal, 2)}</td></tr>
           </tbody>
         </table>
       </div>
