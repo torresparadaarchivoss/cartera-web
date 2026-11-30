@@ -171,7 +171,8 @@ export default function GestionCobros() {
     if (!gestiones || !corte) return []
     return gestiones.filter((g) => {
       const dia = g.fecha_actividad.slice(0, 10)
-      if (dia > corte) return false
+      // Solo gestiones del mes del corte: las promesas del mes anterior que siguen vigentes también vienen en la tabla.
+      if (dia < corte.slice(0, 8) + '01' || dia > corte) return false
       if (periodo === PERIODOS[1] && dia !== corte) return false
       const c = universo.get(g.credito)
       if (!c) return false
