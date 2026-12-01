@@ -4,7 +4,7 @@
 //   (ventana [visita, visita + N]). Con varias visitas se toma la mayor ventana por motorizado × crédito.
 // - Recaudo DMT (mensaje con tercero / cliente fuera del país): si hay recaudo DMT, se evalúa ese y con tasa DMT.
 // - Recaudo meta = saldo vencido + cuota de la cartera del primer día (o del día de asignación). Válido = mín(evaluado, meta).
-// - Tasa por due de inicio de mes; la cartera legal usa «Legal» y CJT/TEN usa «CJT». Comisión por mora con tope.
+// - Tasa por bucket de inicio de mes (loantape, cierre anterior); la cartera legal usa «Legal» y CJT/TEN usa «CJT». Comisión por mora con tope.
 // - Paga cuota: recaudo válido > 0 y ≥ cuota. Alcance = % que paga cuota ÷ meta, con tope. Comisión cuentas pago =
 //   monto × alcance.
 
@@ -80,6 +80,7 @@ export interface CarteraC {
   saldo_vencido: number | null
   valor_cuota: number | null
   due_inicio_mes: number | null
+  bucket_inicial: number | null  // mora del cierre de loantape anterior al día 1 (categoría de la comisión)
   tipo_cartera: string
   tipo_legal: string
 }
@@ -196,12 +197,13 @@ export function cuentas(
     const venc0 = ini?.saldo_vencido ?? cercana?.saldo_vencido ?? 0
     const cuota = ini?.valor_cuota ?? cercana?.valor_cuota ?? 0
     const recaudoMeta = venc0 + cuota
-    // Due, saldo y tipo de cartera del día 1 del mes (como el tablero); si el crédito no tenía fila ese día, la más cercana.
+    // Categoría, saldo y tipo de cartera del día 1 del mes; si el crédito no tenía fila ese día, la más cercana.
+    // La categoría es el bucket de inicio de mes (loantape, cierre anterior), no el due de la cartera.
     const base = ini ?? cercana
     const legal = base?.tipo_cartera === LEGAL
     const cjt = !legal && ['CJT', 'TEN'].includes((base?.tipo_legal ?? '').trim().toUpperCase())
-    const due = base?.due_inicio_mes
-    const categoria = legal ? LEGAL : cjt ? CJT : due === null || due === undefined || Number.isNaN(due) ? SIN_DUE : String(Math.trunc(due))
+    const bucket = base?.bucket_inicial
+    const categoria = legal ? LEGAL : cjt ? CJT : bucket === null || bucket === undefined || Number.isNaN(bucket) ? SIN_DUE : String(Math.trunc(bucket))
     const recaudo = recEf.get(k) ?? 0
     const recaudoDmt = recDmt.get(k) ?? 0
     const conDmt = recaudoDmt > 0

@@ -82,7 +82,8 @@ export default function ComisionesCampo() {
     datos.carteraDeCreditos(creditosVisitados)
       .then((c) => setCartera(c.map((x) => ({
         credito: x.credito, f_reporte: x.f_reporte, saldo: Number(x.saldo), saldo_vencido: x.saldo_vencido,
-        valor_cuota: x.valor_cuota, due_inicio_mes: x.due_inicio_mes, tipo_cartera: x.tipo_cartera, tipo_legal: x.tipo_legal,
+        valor_cuota: x.valor_cuota, due_inicio_mes: x.due_inicio_mes, bucket_inicial: x.bucket_inicial,
+        tipo_cartera: x.tipo_cartera, tipo_legal: x.tipo_legal,
       }))))
       .catch((e: Error) => setError(e.message))
   }, [creditosVisitados])
@@ -140,11 +141,11 @@ export default function ComisionesCampo() {
     }
     hojas.push({
       nombre: 'Detalle',
-      columnas: ['Motorizado', 'Equipo', 'Crédito', 'Asignación', 'Visita válida', 'Due inicio de mes', 'Saldo capital', 'Cuota',
+      columnas: ['Motorizado', 'Equipo', 'Crédito', 'Asignación', 'Visita válida', 'Bucket inicio de mes', 'Saldo capital', 'Cuota',
         'Recaudo meta', 'Recaudo', 'Recaudo DMT', 'Recaudo válido', 'Tasa', 'Comisión', 'Paga cuota', 'Código de visita'],
       filas: cuentasCalc.map((c) => ({
         Motorizado: nombres.get(c.usuario) ?? c.usuario, Equipo: c.equipo, 'Crédito': c.credito,
-        Asignación: c.fecha_asignacion, 'Visita válida': c.visita_valida ? 'Sí' : 'No', 'Due inicio de mes': c.categoria,
+        Asignación: c.fecha_asignacion, 'Visita válida': c.visita_valida ? 'Sí' : 'No', 'Bucket inicio de mes': c.categoria,
         'Saldo capital': c.saldo, Cuota: c.cuota, 'Recaudo meta': c.recaudo_meta, Recaudo: c.recaudo, 'Recaudo DMT': c.recaudo_dmt,
         'Recaudo válido': c.recaudo_valido, Tasa: c.tasa, Comisión: c.comision, 'Paga cuota': c.paga_cuota ? 'Sí' : 'No',
         'Código de visita': c.codigo_visita,
@@ -169,7 +170,7 @@ export default function ComisionesCampo() {
       <h1 style={{ marginBottom: 6 }}>Comisiones de campo</h1>
       <p className="dc-desc">
         Recaudo y comisión de los motorizados administrativos y legales: cuentas asignadas por su primera visita, pagos de
-        CHIRICO en los días siguientes a cada visita válida y tasas por due de inicio de mes. Usa todo el mes.
+        CHIRICO en los días siguientes a cada visita válida y tasas por bucket de inicio de mes. Usa todo el mes.
       </p>
 
       <Nota texto={`Mes ${periodo} · corte al ${fecha(corte)}. Tasas y topes: Administración → Parámetros de comisión cuando están guardados; si no, los del tablero.`} />
@@ -222,7 +223,7 @@ export default function ComisionesCampo() {
         const cats = [...new Set(a.map((c) => c.categoria))].sort()
         return (
           <div className="dc-tarjeta" key={`cat-${eq}`}>
-            <Titulo texto={`Por due de inicio de mes · ${eq}`} />
+            <Titulo texto={`Por bucket de inicio de mes · ${eq}`} />
             <table className="dc-tabla">
               <thead>
                 <tr><th>Due inicio de mes</th><th>Cuentas</th><th>Saldo capital</th><th>Recaudo válido</th><th>Con recaudo DMT</th>
