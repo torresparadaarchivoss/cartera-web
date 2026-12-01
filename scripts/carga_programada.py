@@ -17,6 +17,7 @@ import datetime as dt
 import os
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 AQUI = Path(__file__).resolve().parent
@@ -50,8 +51,9 @@ def _estado_solicitud(con) -> str | None:
     return fila[0] if fila else None
 
 
-def _correr(script: str, *args: str) -> None:
-    # Límite por paso: un SQL Server que no responde no puede dejar el run colgado (y la tarea ocupada) para siempre.
+def _correr(script: str, *args: str) -> float:
+    """Corre un paso y devuelve sus segundos. Límite por paso: un SQL Server que no responde no deja el run colgado."""
+    inicio = time.monotonic()
     try:
         res = subprocess.run([str(PYTHON_CARGA), str(AQUI / script), *args], capture_output=True, text=True,
                              encoding="utf-8", errors="replace", env={**os.environ, "PYTHONUTF8": "1"},
@@ -80,26 +82,36 @@ def main(argv: list[str] | None = None) -> int:
     BLOQUEO.write_text(str(os.getpid()))
     ahora = dt.datetime.now().astimezone()
     mes = ahora.strftime("%Y-%m")
+    tiempos: list[str] = []  # duración de cada paso terminado, para ver dónde se va el tiempo
+    paso = "inicio"
     try:
         _registrar("ultimo_intento", "en curso", f"Mes {mes}", ahora)
         if solicitada:
             _registrar("solicitud_carga", "en curso", "Atendiendo la solicitud de la web", ahora)
-        _correr("cargar_cobranza.py", "--mes", mes)
-        _correr("cargar_detalle_web.py", "--mes", mes)
-        _correr("cargar_coreografias_web.py", "--mes", mes)
+        for nombre, args in (
+            ("cobranza", ("cargar_cobranza.py", "--mes", mes)),
+            ("detalle", ("cargar_detalle_web.py", "--mes", mes)),
+            ("coreografías", ("cargar_coreografias_web.py", "--mes", mes)),
+        ):
+            paso = nombre
+            tiempos.append(f"{nombre} {_duracion(_correr(*args))}")
+            print(f"Paso {tiempos[-1]}", flush=True)
         fin = dt.datetime.now().astimezone()
-        _registrar("ultima_carga_ok", "ok", f"Mes {mes}", fin)
-        _registrar("ultimo_intento", "ok", f"Mes {mes}", fin)
+        total = _duracion((fin - ahora).total_seconds())
+        detalle = f"Mes {mes} · total {total} · " + " · ".join(tiempos)
+        _registrar("ultima_carga_ok", "ok", detalle, fin)
+        _registrar("ultimo_intento", "ok", detalle, fin)
         if solicitada:
-            _registrar("solicitud_carga", "atendida", f"Carga terminada {fin:%H:%M}", fin)
-        print(f"Carga correcta: {fin:%Y-%m-%d %H:%M}")
+            _registrar("solicitud_carga", "atendida", f"Carga terminada {fin:%H:%M} ({total})", fin)
+        print(f"Carga correcta: {fin:%Y-%m-%d %H:%M} · total {total}")
         return 0
     except Exception as exc:  # noqa: BLE001 (se registra el error y el run termina con código de fallo)
         fin = dt.datetime.now().astimezone()
+        detalle_err = f"Falló en {paso} · " + " · ".join(tiempos) + f" · {exc}"
         try:
-            _registrar("ultimo_intento", "error", str(exc), fin)
+            _registrar("ultimo_intento", "error", detalle_err, fin)
             if solicitada:
-                _registrar("solicitud_carga", "error", str(exc), fin)
+                _registrar("solicitud_carga", "error", detalle_err, fin)
         except Exception:  # noqa: BLE001
             pass
         print(f"Carga fallida: {exc}", file=sys.stderr)
