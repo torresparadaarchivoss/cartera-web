@@ -3,7 +3,7 @@
 # entorno SUPABASE_DB_URL en el perfil del usuario. Para quitarla: schtasks /Delete /TN CarteraCargaHoraria /F
 #
 # Uso (PowerShell, desde scripts/):  .\programar_carga.ps1                  (tarea horaria)
-#       .\programar_carga.ps1 -SoloSolicitudes  (tarea que atiende el botón «Cargar ahora» cada 5 min)
+#       .\programar_carga.ps1 -SoloSolicitudes  (vigilante que atiende el botón «Cargar ahora» a los pocos segundos)
 
 param([switch]$SoloSolicitudes)
 
@@ -19,11 +19,15 @@ if (-not $SoloSolicitudes) {
     schtasks /Query /TN $nombre /V /FO LIST | Select-String -Pattern 'PrÃ³xima ejecuciÃ³n|Next Run Time|Tarea programada|Task To Run|Estado|Status'
 }
 
-# Tarea de solicitudes: cada 5 min, todos los días; sale en silencio si la web no pidió carga.
-$nombreSol = 'CarteraSolicitudCarga'
-$trSol = "`"$python`" `"$script`" --si-solicitada"
-schtasks /Create /TN $nombreSol /TR $trSol /SC DAILY /ST 00:00 /RI 5 /DU 23:55 /F /IT
-if ($LASTEXITCODE -ne 0) { throw "No se pudo crear la tarea $nombreSol." }
-# Que corra también con batería (como la horaria).
-$ajustes = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-Set-ScheduledTask -TaskName $nombreSol -Settings $ajustes | Out-Null
+# Vigilante de solicitudes: corre desde el inicio de sesión del usuario, sin ventana y sin permisos de administrador
+# (el Programador de tareas no permite tareas al iniciar sesión sin elevar). Atiende el botón «Cargar ahora» a los
+# pocos segundos. Para quitarlo: borrar CarteraVigilante.vbs de la carpeta Inicio de Windows.
+$carpetaInicio = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\Startup'
+$vbs = Join-Path $carpetaInicio 'CarteraVigilante.vbs'
+$linea = 'CreateObject("WScript.Shell").Run """' + $python + '"" ""' + $script + '"" --vigilar", 0, False'
+Set-Content -Path $vbs -Value $linea -Encoding ascii
+# Quita la tarea periódica anterior, si existe (ya no hace falta).
+if (Get-ScheduledTask -TaskName 'CarteraSolicitudCarga' -ErrorAction SilentlyContinue) {
+    Unregister-ScheduledTask -TaskName 'CarteraSolicitudCarga' -Confirm:$false
+}
+Start-Process -FilePath 'wscript.exe' -ArgumentList "`"$vbs`""

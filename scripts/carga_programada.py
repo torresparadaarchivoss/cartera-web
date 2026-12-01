@@ -69,11 +69,26 @@ def _duracion(seg: float) -> str:
     return f"{int(seg) // 60}m{int(seg) % 60:02d}s"
 
 
+def _vigilar(intervalo_s: int = 15) -> int:
+    """Proceso permanente: revisa la solicitud cada pocos segundos y corre la carga en cuanto la web la pide."""
+    while True:
+        try:
+            main(["--si-solicitada"])
+        except Exception as exc:  # noqa: BLE001 (un corte de red no debe matar el vigilante)
+            print(f"Vigilante: {exc}", file=sys.stderr, flush=True)
+        time.sleep(intervalo_s)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--si-solicitada", action="store_true",
                     help="Corre solo si la web pidió una carga (estado 'pedida' en solicitud_carga).")
-    solicitada = ap.parse_args(argv).si_solicitada
+    ap.add_argument("--vigilar", action="store_true",
+                    help="Queda corriendo y atiende la solicitud de la web a los pocos segundos.")
+    args = ap.parse_args(argv)
+    if args.vigilar:
+        return _vigilar()
+    solicitada = args.si_solicitada
     if solicitada:
         with _conectar() as con:
             if _estado_solicitud(con) != "pedida":
