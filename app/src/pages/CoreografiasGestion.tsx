@@ -13,14 +13,27 @@ import type { Data, Layout } from 'plotly.js'
 // Coreografías de gestión (modules/coreografias.py). Los episodios y la cosecha FPD los calcula el motor del Streamlit
 // en la carga mensual; aquí solo se agregan. Filtros globales: supervisor y tipo de crédito.
 
-const DESGLOSES = ['Segmento', 'Gestor', 'Supervisor', 'Semana de entrada', 'Clase de crédito'] as const
+const DESGLOSES = ['Segmento', 'Gestor', 'Supervisor', 'Semana del día 1', 'Clase de crédito'] as const
 type Desglose = (typeof DESGLOSES)[number]
+
+// Lunes de la semana de una fecha AAAA-MM-DD (la semana del tablero va de lunes a domingo).
+// La columna semana de la base es la misma para todos los episodios del mes (el mes de entrada), así que la
+// agrupación por semana usa el día 1 de cada coreografía, que sí varía dentro del mes.
+function semanaDe(iso: string): string {
+  const d = new Date(`${iso}T12:00:00`)
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  const dos = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`
+}
+
+// Orden de prioridad de seguimiento: primero lo urgente.
+const ORDEN_ACCION: Record<string, number> = { Urgente: 0, 'Visitar hoy': 1, 'Llamar hoy': 2, 'Sin acción hoy': 3 }
 
 const CLAVE_DESGLOSE: Record<Desglose, (x: CoreoEpisodio) => string> = {
   Segmento: (x) => x.segmento ?? '',
   Gestor: (x) => x.gestor ?? '',
   Supervisor: (x) => x.supervisor ?? '',
-  'Semana de entrada': (x) => (x.semana ? fecha(x.semana) : ''),
+  'Semana del día 1': (x) => (x.dia1 ? fecha(semanaDe(x.dia1)) : ''),
   'Clase de crédito': (x) => x.clase ?? '',
 }
 
@@ -38,27 +51,46 @@ export default function CoreografiasGestion() {
   const [segmentos, setSegmentos] = useState<string[]>([])
   const [desglose, setDesglose] = useState<Desglose>('Segmento')
 
+  // Episodios y cosecha del periodo que se ve (no del anterior): al cambiar de mes se vacían y se vuelven a leer.
   useEffect(() => {
-    Promise.all([datos.coreoEpisodios(), datos.coreoFpd(), adm.usuarios()])
+    if (!periodo) return
+    setEpisodios(null)
+    setFpd(null)
+    setError(null)
+    let vigente = true
+    Promise.all([datos.coreoEpisodios(periodo), datos.coreoFpd(periodo), adm.usuarios()])
       .then(([e, f, u]) => {
+        if (!vigente) return
+
         setEpisodios(e)
         setFpd(f)
         setUsuarios(new Map(u.map((x) => [x.usuario_norm.toLowerCase(), x.nombre_mostrado || x.usuario_norm] as const)))
         setRoles(new Map(u.map((x) => [x.usuario_norm.toLowerCase(), x.rol ?? 'agente'] as const)))
       })
-      .catch((e: Error) => setError(e.message))
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
+  }, [periodo])
+
+  useEffect(() => {
     datos.gestionesMes().then(setGestiones).catch((e: Error) => setError(e.message))
   }, [])
 
   useEffect(() => {
     if (!periodo) return
+    let vigente = true
     Promise.all([datos.coreoConfig(periodo), adm.presupuestoFpd()])
       .then(([c, p]) => {
+        if (!vigente) return
         setConfig(c)
         const mes = p.find((x) => x.mes === periodo)
         setPresupuesto(mes ? Number(mes.valor) : null)
       })
-      .catch((e: Error) => setError(e.message))
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
   }, [periodo])
 
   const filtrados = useMemo(() => {
@@ -85,17 +117,26 @@ export default function CoreografiasGestion() {
       f.pasos.paso_promesa_pago, f.pctRecuperados, f.alertas],
   }))
 
-  // Semana de entrada: episodios y % de coreografía.
-  const semanas = [...new Set(filtrados.map((x) => x.semana ?? ''))].filter(Boolean).sort()
-  const porSemana = semanas.map((s) => co.fila(filtrados.filter((x) => x.semana === s)))
+  // Por semana (lunes a domingo) del día 1 de la coreografía: episodios, cumplimiento y recuperación.
+  const semanas = [...new Set(filtrados.map((x) => (x.dia1 ? semanaDe(x.dia1) : '')))].filter(Boolean).sort()
+  const porSemana = semanas.map((s) => co.fila(filtrados.filter((x) => x.dia1 && semanaDe(x.dia1) === s)))
+  const etiquetasSemana = semanas.map((s) => `Sem. ${fecha(s)}`)
   const grafico: Data[] = [
-    { type: 'bar', name: 'Episodios', x: semanas.map((s) => fecha(s)), y: porSemana.map((f) => f.episodios), marker: { color: '#93BF02' } } as unknown as Data,
-    { type: 'scatter', mode: 'lines+markers', name: '% coreografía', x: semanas.map((s) => fecha(s)),
+    { type: 'bar', name: 'Episodios', x: etiquetasSemana, y: porSemana.map((f) => f.episodios), marker: { color: '#93BF02' } } as unknown as Data,
+    { type: 'scatter', mode: 'lines+markers', name: '% coreografía', x: etiquetasSemana,
       y: porSemana.map((f) => f.pasos.coreografia), yaxis: 'y2', line: { color: '#06255B', width: 2 } } as unknown as Data,
+    { type: 'scatter', mode: 'lines+markers', name: '% recuperados', x: etiquetasSemana,
+      y: porSemana.map((f) => f.pctRecuperados), yaxis: 'y2', line: { color: '#4B9D45', width: 2, dash: 'dot' } } as unknown as Data,
   ]
 
   const fuera = filtrados.filter((x) => x.coreografia === co.NO_CUMPLE || (x.estado === co.ABIERTO && x.alerta_sin_gestion))
     .sort((a, b) => (b.dias_desde_fallo ?? -1) - (a.dias_desde_fallo ?? -1))
+
+  // Prioridades de seguimiento: coreografía cumplida o incumplida, y el crédito todavía no se ha recuperado.
+  const prioridades = filtrados
+    .filter((x) => x.estado !== co.RECUPERADO && (x.coreografia === co.CUMPLE || x.coreografia === co.NO_CUMPLE))
+    .sort((a, b) => (ORDEN_ACCION[a.accion ?? ''] ?? 9) - (ORDEN_ACCION[b.accion ?? ''] ?? 9) ||
+      (b.saldo_entrada ?? 0) - (a.saldo_entrada ?? 0))
 
   // FPD por clase, con los filtros de supervisor y gestor del menú.
   const sup = filtros?.supervisor ?? []
@@ -126,6 +167,10 @@ export default function CoreografiasGestion() {
         Cumplimiento de la coreografía desde el primer día en mora (FPD, Prórroga y PYME) y FPD por cosecha contra presupuesto.
       </p>
       <Nota texto={`Episodios que entran en mora del ${fecha(`${periodo}-01`)} al ${fecha(corte)}. Calculados en la carga mensual con el motor del tablero; la mora del cierre anterior viene del loantape (días de mora de inicio).`} />
+
+      {episodios.length === 0 && (
+        <Nota tipo="alerta" texto={`Todavía no hay episodios cargados para ${periodo}. Se cargan con la carga del mes; si ya pasó la hora, pedí una carga con «Cargar ahora».`} />
+      )}
 
       <div className="dc-tarjeta">
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
@@ -167,7 +212,7 @@ export default function CoreografiasGestion() {
 
       {semanas.length > 0 && (
         <div className="dc-tarjeta">
-          <Titulo texto="Episodios y cumplimiento por semana de entrada" />
+          <Titulo texto="Por semana del día 1 de la coreografía" />
           <Plot data={grafico} layout={{
             height: 320, hovermode: 'x unified', paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff',
             margin: { l: 48, r: 56, t: 16, b: 40 }, legend: { orientation: 'h', y: -0.2 },
@@ -175,6 +220,19 @@ export default function CoreografiasGestion() {
             xaxis: { type: 'category' },
           } as unknown as Partial<Layout>} config={{ displayModeBar: false, responsive: true }} style={{ width: '100%' }} useResizeHandler />
         </div>
+      )}
+
+      {semanas.length > 0 && (
+        <Tabla titulo="Cumplimiento por semana del día 1" etiquetaFila="Semana (lunes)"
+          cabeceras={[
+            { etiqueta: 'Episodios', formato: entero }, { etiqueta: 'Coreografía completa', formato: (x) => pct(x) },
+            { etiqueta: '% recuperados', formato: (x) => pct(x) }, { etiqueta: 'Alertas sin gestión', formato: entero },
+          ]}
+          filas={semanas.map((s, i) => ({
+            etiqueta: fecha(s),
+            valores: [porSemana[i].episodios, porSemana[i].pasos.coreografia, porSemana[i].pctRecuperados, porSemana[i].alertas],
+          }))}
+          total={{ etiqueta: 'Total', valores: [total.episodios, total.pasos.coreografia, total.pctRecuperados, total.alertas] }} />
       )}
 
       {/* Secciones del spec dentro de esta misma página: embudo PYME y Prórroga, y distribución de promesas y brechas. */}
@@ -260,6 +318,30 @@ export default function CoreografiasGestion() {
           </div>
         </div>
       )}
+
+      <div className="dc-tarjeta">
+        <Titulo texto={`Prioridades de seguimiento (${entero(prioridades.length)})`} />
+        <div className="dc-nota-tip"><Ayuda texto="Episodios con coreografía cumplida o incumplida que todavía no se han recuperado. Primero los urgentes, luego por saldo de entrada. La acción y los días se toman del último corte de la carga." /></div>
+        {prioridades.length === 0 ? <p className="vacio">Ningún episodio pendiente de recuperar en este periodo.</p> : (
+          <div className="ventana">
+            <table className="dc-tabla">
+              <thead>
+                <tr><th>Acción</th><th>Crédito</th><th>Segmento</th><th>Gestor</th><th>Supervisor</th><th>Coreografía</th>
+                  <th>Estado</th><th>Paso fallido</th><th>Días desde el fallo</th><th>Saldo de entrada</th></tr>
+              </thead>
+              <tbody>
+                {prioridades.map((x) => (
+                  <tr key={`${x.credito}|${x.fecha_entrada}`}>
+                    <td>{x.accion ?? '—'}</td><td>{x.credito}</td><td>{x.segmento ?? '—'}</td><td>{nombreGestor(x.gestor ?? '')}</td>
+                    <td>{x.supervisor ?? '—'}</td><td>{x.coreografia ?? '—'}</td><td>{x.estado ?? '—'}</td>
+                    <td>{x.paso_fallido ?? 'Días sin gestión'}</td><td>{x.dias_desde_fallo ?? '—'}</td><td>{dinero(x.saldo_entrada)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
 
       <div className="dc-tarjeta">
         <Titulo texto="Acción de hoy" />

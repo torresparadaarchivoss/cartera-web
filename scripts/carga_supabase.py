@@ -229,7 +229,8 @@ def _filas(df: pd.DataFrame, cols: list) -> list:
 
 
 def cargar_coreografias(r: dict, periodo: str) -> None:
-    """Reemplaza episodios, cosecha FPD y parámetros del mes. r: {'ev', 'fpd', 'prm'}."""
+    """Reemplaza episodios, cosecha FPD y parámetros DEL PERIODO (AAAA-MM). r: {'ev', 'fpd', 'prm'}.
+    Las filas de otros meses no se tocan; un mes sin episodios queda vacío y no muestra los del mes anterior."""
     import psycopg  # solo al escribir
 
     url = os.environ.get("SUPABASE_DB_URL", "").strip()
@@ -237,21 +238,18 @@ def cargar_coreografias(r: dict, periodo: str) -> None:
         sys.exit("Falta la variable de entorno SUPABASE_DB_URL.")
     ev, fpd, prm = r["ev"], r["fpd"], r["prm"]
     config = [[periodo, k, float(v)] for k, v in prm.items()]
-    # Si el mes aún no tiene episodios o cosecha (p. ej. el día 1), se conservan los del mes anterior: no se borra nada.
     with psycopg.connect(url, autocommit=False) as con:
         with con.cursor() as cur:
-            if not ev.empty:
-                cur.execute("delete from public.coreo_episodio")
-                cols = [c for c, _ in EPISODIO]
-                with cur.copy(f"copy public.coreo_episodio ({', '.join(cols)}) from stdin") as cp:
-                    for fila in _filas(ev, EPISODIO):
-                        cp.write_row(fila)
-            if not fpd.empty:
-                cur.execute("delete from public.coreo_fpd")
-                cols = [c for c, _ in FPD]
-                with cur.copy(f"copy public.coreo_fpd ({', '.join(cols)}) from stdin") as cp:
-                    for fila in _filas(fpd, FPD):
-                        cp.write_row(fila)
+            cur.execute("delete from public.coreo_episodio where periodo = %s", (periodo,))
+            cols = ["periodo"] + [c for c, _ in EPISODIO]
+            with cur.copy(f"copy public.coreo_episodio ({', '.join(cols)}) from stdin") as cp:
+                for fila in _filas(ev, EPISODIO):
+                    cp.write_row([periodo, *fila])
+            cur.execute("delete from public.coreo_fpd where periodo = %s", (periodo,))
+            cols = ["periodo"] + [c for c, _ in FPD]
+            with cur.copy(f"copy public.coreo_fpd ({', '.join(cols)}) from stdin") as cp:
+                for fila in _filas(fpd, FPD):
+                    cp.write_row([periodo, *fila])
             cur.execute("delete from public.coreo_config where periodo = %s", (periodo,))
             with cur.copy("copy public.coreo_config (periodo, clave, valor) from stdin") as cp:
                 for fila in config:

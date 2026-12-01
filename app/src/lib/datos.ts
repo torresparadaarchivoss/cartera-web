@@ -462,10 +462,13 @@ export function ubicacionesDe(creditos: string[]): Promise<UbicacionDetalle[]> {
 }
 
 // Visitas del mes completas (el listado de la base pasa de 1,000 filas: se pagina).
-async function todasLasFilas<T>(tabla: string, columnas: string, orden: string, desempate: string | string[] = 'id'): Promise<T[]> {
+async function todasLasFilas<T>(tabla: string, columnas: string, orden: string, desempate: string | string[] = 'id',
+  igual?: { columna: string; valor: string }): Promise<T[]> {
   const claves = [orden, ...(Array.isArray(desempate) ? desempate : [desempate])]
-  return memo(`tabla:${tabla}:${columnas}`, () => paginar<T>((desde) => {
+  const clave = igual ? `${tabla}:${columnas}:${igual.columna}=${igual.valor}` : `tabla:${tabla}:${columnas}`
+  return memo(clave, () => paginar<T>((desde) => {
     let consulta = supabase.from(tabla).select(columnas)
+    if (igual) consulta = consulta.eq(igual.columna, igual.valor)
     for (const c of claves) consulta = consulta.order(c, { ascending: true })
     return consulta.range(desde, desde + 999) as unknown as Pagina<T>
   }))
@@ -566,6 +569,7 @@ export interface CoreoEpisodio {
   bucket_entrada: number | null
   saldo_entrada: number | null
   semana: string | null
+  dia1: string | null
   estado: string | null
   coreografia: string | null
   paso_gestion_d1: string | null
@@ -599,16 +603,19 @@ export interface CoreoFpdFila {
   gestor: string | null
 }
 
-const COLUMNAS_EPISODIO = 'credito, fecha_entrada, segmento, clase, gestor, supervisor, tipo_credito, tipo_legal, nombre_mod, bucket_entrada, saldo_entrada, semana, estado, coreografia, paso_gestion_d1, paso_acuerdo_d1, paso_visita, paso_combinado, paso_promesa_pago, paso_fallido, dias_desde_fallo, dias_sin_gestion_max, dias_promesa_pago, gestiones_cc, gestiones_campo, alerta_sin_gestion, recup_plazo, fuera_alcance, accion'
+const COLUMNAS_EPISODIO = 'credito, fecha_entrada, segmento, clase, gestor, supervisor, tipo_credito, tipo_legal, nombre_mod, bucket_entrada, saldo_entrada, semana, dia1, estado, coreografia, paso_gestion_d1, paso_acuerdo_d1, paso_visita, paso_combinado, paso_promesa_pago, paso_fallido, dias_desde_fallo, dias_sin_gestion_max, dias_promesa_pago, gestiones_cc, gestiones_campo, alerta_sin_gestion, recup_plazo, fuera_alcance, accion'
 
-export function coreoEpisodios(): Promise<CoreoEpisodio[]> {
+// Solo el periodo pedido (AAAA-MM): un mes sin episodios no muestra los del mes anterior.
+export function coreoEpisodios(periodo: string): Promise<CoreoEpisodio[]> {
   // Sin id: la clave de desempate es (credito, fecha_entrada), que identifica cada episodio.
-  return todasLasFilas<CoreoEpisodio>('coreo_episodio', COLUMNAS_EPISODIO, 'fecha_entrada', ['credito'])
+  return todasLasFilas<CoreoEpisodio>('coreo_episodio', COLUMNAS_EPISODIO, 'fecha_entrada', ['credito'],
+    { columna: 'periodo', valor: periodo })
 }
 
-export function coreoFpd(): Promise<CoreoFpdFila[]> {
+export function coreoFpd(periodo: string): Promise<CoreoFpdFila[]> {
   return todasLasFilas<CoreoFpdFila>('coreo_fpd',
-    'credito, primera_cuota, fecha_renov, saldopagare, nombre_mod, fecha_evaluacion, vence_corte, fpd, clase, supervisor, gestor', 'credito', ['fecha_evaluacion'])
+    'credito, primera_cuota, fecha_renov, saldopagare, nombre_mod, fecha_evaluacion, vence_corte, fpd, clase, supervisor, gestor',
+    'credito', ['fecha_evaluacion'], { columna: 'periodo', valor: periodo })
 }
 
 export async function coreoConfig(periodo: string): Promise<Record<string, number>> {
