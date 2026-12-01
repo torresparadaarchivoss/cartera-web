@@ -623,3 +623,33 @@ export async function ultimaCarga(): Promise<string | null> {
   if (res.error) throw new Error(res.error.message)
   return (res.data as { ejecutado_en: string } | null)?.ejecutado_en ?? null
 }
+
+export type EstadoSolicitud = { estado: string; ejecutado_en: string; detalle: string }
+
+// Estado de la última solicitud «Cargar ahora» (pedida, en curso, atendida o error).
+export async function estadoSolicitudCarga(): Promise<EstadoSolicitud | null> {
+  const res = await supabase
+    .from('carga_estado')
+    .select('estado, ejecutado_en, detalle')
+    .eq('clave', 'solicitud_carga')
+    .maybeSingle()
+  if (res.error) throw new Error(res.error.message)
+  return (res.data as EstadoSolicitud | null) ?? null
+}
+
+// Último intento de la carga programada (bueno o malo), para ver si hubo atrasos antes de pedir una carga.
+export async function ultimoIntentoCarga(): Promise<EstadoSolicitud | null> {
+  const res = await supabase
+    .from('carga_estado')
+    .select('estado, ejecutado_en, detalle')
+    .eq('clave', 'ultimo_intento')
+    .maybeSingle()
+  if (res.error) throw new Error(res.error.message)
+  return (res.data as EstadoSolicitud | null) ?? null
+}
+
+// Pide una carga: la toma el watcher local (carga_programada.py --si-solicitada) en unos minutos.
+export async function pedirCarga(): Promise<void> {
+  const res = await supabase.rpc('solicitar_carga')
+  if (res.error) throw new Error(res.error.message)
+}

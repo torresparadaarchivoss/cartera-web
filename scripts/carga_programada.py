@@ -1,6 +1,8 @@
 """Carga programada: cartera diaria y detalle del mes en curso, y registro del estado en Supabase (tabla carga_estado).
 
 La corre el Programador de tareas de Windows cada hora, de lunes a viernes, de 8:05 a 18:05 (ver scripts/programar_carga.ps1).
+Dos tareas más: «CarteraSolicitudCarga» corre con --si-solicitada cada 5 min y atiende el botón «Cargar ahora» de la web
+(migración 0053). Sin argumentos corre la carga completa (también a mano, desde este equipo).
 Si un run falla, la app sigue mostrando la fecha del último run que terminó bien (clave ultima_carga_ok); el intento
 fallido queda en ultimo_intento.
 
@@ -10,6 +12,7 @@ depende de un motor que todavía está cambiando.
 """
 from __future__ import annotations
 
+import argparse
 import datetime as dt
 import os
 import subprocess
@@ -42,6 +45,11 @@ def _registrar(clave: str, estado: str, detalle: str, ahora: dt.datetime) -> Non
         )
 
 
+def _estado_solicitud(con) -> str | None:
+    fila = con.execute("select estado from public.carga_estado where clave = 'solicitud_carga'").fetchone()
+    return fila[0] if fila else None
+
+
 def _correr(script: str, *args: str) -> None:
     # Límite por paso: un SQL Server que no responde no puede dejar el run colgado (y la tarea ocupada) para siempre.
     try:
@@ -54,7 +62,15 @@ def _correr(script: str, *args: str) -> None:
         raise RuntimeError(f"{script} falló:\n{res.stderr[-1500:]}")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--si-solicitada", action="store_true",
+                    help="Corre solo si la web pidió una carga (estado 'pedida' en solicitud_carga).")
+    solicitada = ap.parse_args(argv).si_solicitada
+    if solicitada:
+        with _conectar() as con:
+            if _estado_solicitud(con) != "pedida":
+                return 0  # nadie pidió carga: el watcher sale en silencio
     if BLOQUEO.exists():
         # Un run anterior sigue activo (o quedó colgado): no se lanza otro encima.
         edad = dt.datetime.now().timestamp() - BLOQUEO.stat().st_mtime
@@ -66,18 +82,24 @@ def main() -> int:
     mes = ahora.strftime("%Y-%m")
     try:
         _registrar("ultimo_intento", "en curso", f"Mes {mes}", ahora)
+        if solicitada:
+            _registrar("solicitud_carga", "en curso", "Atendiendo la solicitud de la web", ahora)
         _correr("cargar_cobranza.py", "--mes", mes)
         _correr("cargar_detalle_web.py", "--mes", mes)
         _correr("cargar_coreografias_web.py", "--mes", mes)
         fin = dt.datetime.now().astimezone()
         _registrar("ultima_carga_ok", "ok", f"Mes {mes}", fin)
         _registrar("ultimo_intento", "ok", f"Mes {mes}", fin)
+        if solicitada:
+            _registrar("solicitud_carga", "atendida", f"Carga terminada {fin:%H:%M}", fin)
         print(f"Carga correcta: {fin:%Y-%m-%d %H:%M}")
         return 0
     except Exception as exc:  # noqa: BLE001 (se registra el error y el run termina con código de fallo)
         fin = dt.datetime.now().astimezone()
         try:
             _registrar("ultimo_intento", "error", str(exc), fin)
+            if solicitada:
+                _registrar("solicitud_carga", "error", str(exc), fin)
         except Exception:  # noqa: BLE001
             pass
         print(f"Carga fallida: {exc}", file=sys.stderr)

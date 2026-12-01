@@ -51,6 +51,44 @@ export default function Layout() {
   }, [oculto])
   const alternar = () => setOculto((v) => !v)
 
+  // Botón «Cargar ahora» (solo administrador): deja una solicitud que atiende el equipo local en pocos minutos.
+  const esAdmin = perfil?.es_admin === true
+  const [solicitud, setSolicitud] = useState<datos.EstadoSolicitud | null>(null)
+  const [pidiendo, setPidiendo] = useState(false)
+  const [intento, setIntento] = useState<datos.EstadoSolicitud | null>(null)
+  const [errorCarga, setErrorCarga] = useState<string | null>(null)
+  useEffect(() => {
+    if (!esAdmin) return
+    let vigente = true
+    const leer = () => {
+      datos.estadoSolicitudCarga()
+        .then((s) => vigente && setSolicitud(s))
+        .catch((e: Error) => console.error('No se pudo leer la solicitud de carga:', e.message))
+      datos.ultimoIntentoCarga()
+        .then((s) => vigente && setIntento(s))
+        .catch((e: Error) => console.error('No se pudo leer el último intento:', e.message))
+    }
+    void leer()
+    const t = window.setInterval(() => void leer(), 30000)
+    return () => {
+      vigente = false
+      window.clearInterval(t)
+    }
+  }, [esAdmin])
+  const enCurso = solicitud?.estado === 'pedida' || solicitud?.estado === 'en curso'
+  const pedirCarga = async () => {
+    setPidiendo(true)
+    setErrorCarga(null)
+    try {
+      await datos.pedirCarga()
+      setSolicitud(await datos.estadoSolicitudCarga())
+    } catch (e) {
+      setErrorCarga((e as Error).message)
+    } finally {
+      setPidiendo(false)
+    }
+  }
+
   return (
     <>
       <header className="barra-sup">
@@ -65,6 +103,24 @@ export default function Layout() {
           </span>
         )}
         <span className="sep" />
+        {esAdmin && (
+          <>
+            {intento && (
+              <span className="usuario" title={intento.detalle}>
+                Último intento: {new Date(intento.ejecutado_en).toLocaleString('es-SV', { dateStyle: 'short', timeStyle: 'short' })}
+                {intento.estado === 'ok' ? ' (bien)' : intento.estado === 'error' ? ' (falló)' : ` (${intento.estado})`}
+              </span>
+            )}
+            {errorCarga && <span className="usuario" title={errorCarga}>No se pudo pedir la carga</span>}
+            {!errorCarga && solicitud?.estado === 'error' && (
+              <span className="usuario" title={solicitud.detalle}>Última carga pedida falló</span>
+            )}
+            <button className="boton secundario" onClick={() => void pedirCarga()} disabled={enCurso || pidiendo}
+              title="Corre la carga ahora, sin esperar la programada. Tarda unos minutos.">
+              {enCurso ? 'Carga en curso…' : 'Cargar ahora'}
+            </button>
+          </>
+        )}
         <button className="boton" onClick={() => void cerrarSesion()}>Salir</button>
       </header>
       <div className={`con-lateral${oculto ? ' oculto' : ''}`}>

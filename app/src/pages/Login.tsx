@@ -53,7 +53,7 @@ export default function Login() {
               {enviando ? 'Entrando…' : 'Entrar'}
             </button>
           </form>
-          <p className="login-pie">¿No podés entrar? Escribile a tu supervisor para que te den acceso.</p>
+          <p className="login-pie">¿No podés entrar? Escribile al Administrador del sitio para que te den acceso.</p>
         </div>
       </section>
     </div>
