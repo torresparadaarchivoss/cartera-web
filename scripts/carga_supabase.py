@@ -223,6 +223,8 @@ def _celda(v, tipo: str):
 
 
 def _filas(df: pd.DataFrame, cols: list) -> list:
+    if df is None or df.empty:  # p. ej. el primer día del mes: aún no hay episodios; no es un error
+        return []
     return [[_celda(v, t) for v, (_, t) in zip(fila, cols)] for fila in df[[c for c, _ in cols]].itertuples(index=False)]
 
 
@@ -235,20 +237,22 @@ def cargar_coreografias(r: dict, periodo: str) -> None:
         sys.exit("Falta la variable de entorno SUPABASE_DB_URL.")
     ev, fpd, prm = r["ev"], r["fpd"], r["prm"]
     config = [[periodo, k, float(v)] for k, v in prm.items()]
+    # Si el mes aún no tiene episodios o cosecha (p. ej. el día 1), se conservan los del mes anterior: no se borra nada.
     with psycopg.connect(url, autocommit=False) as con:
         with con.cursor() as cur:
-            for tabla in ("coreo_episodio", "coreo_fpd"):
-                cur.execute(f"delete from public.{tabla}")
-            cur.execute("delete from public.coreo_config where periodo = %s", (periodo,))
-            cols = [c for c, _ in EPISODIO]
-            with cur.copy(f"copy public.coreo_episodio ({', '.join(cols)}) from stdin") as cp:
-                for fila in _filas(ev, EPISODIO):
-                    cp.write_row(fila)
+            if not ev.empty:
+                cur.execute("delete from public.coreo_episodio")
+                cols = [c for c, _ in EPISODIO]
+                with cur.copy(f"copy public.coreo_episodio ({', '.join(cols)}) from stdin") as cp:
+                    for fila in _filas(ev, EPISODIO):
+                        cp.write_row(fila)
             if not fpd.empty:
+                cur.execute("delete from public.coreo_fpd")
                 cols = [c for c, _ in FPD]
                 with cur.copy(f"copy public.coreo_fpd ({', '.join(cols)}) from stdin") as cp:
                     for fila in _filas(fpd, FPD):
                         cp.write_row(fila)
+            cur.execute("delete from public.coreo_config where periodo = %s", (periodo,))
             with cur.copy("copy public.coreo_config (periodo, clave, valor) from stdin") as cp:
                 for fila in config:
                     cp.write_row(fila)
