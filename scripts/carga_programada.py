@@ -62,6 +62,11 @@ def _correr(script: str, *args: str) -> float:
         raise RuntimeError(f"{script} superó {TIMEOUT_PASO_S // 60} min y se cortó (posible SQL Server sin respuesta).") from exc
     if res.returncode != 0:
         raise RuntimeError(f"{script} falló:\n{res.stderr[-1500:]}")
+    return time.monotonic() - inicio
+
+
+def _duracion(seg: float) -> str:
+    return f"{int(seg) // 60}m{int(seg) % 60:02d}s"
 
 
 def main(argv: list[str] | None = None) -> int:

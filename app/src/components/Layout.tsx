@@ -29,16 +29,21 @@ export default function Layout() {
   const ubicacion = useLocation()
   const [oculto, setOculto] = useState(() => localStorage.getItem('menuOculto') === '1')
   const [ultima, setUltima] = useState<string | null>(null)
+  // Se relee cada 30 s (igual que la solicitud), para que cambie sin recargar la página.
   useEffect(() => {
     let vigente = true
-    datos.ultimaCarga()
-      .then((u) => vigente && setUltima(u))
-      .catch((e: Error) => {
-        console.error('No se pudo leer la última carga:', e.message)
-        if (vigente) setUltima(null)
-      })
+    const leer = () =>
+      datos.ultimaCarga()
+        .then((u) => vigente && setUltima(u))
+        .catch((e: Error) => {
+          console.error('No se pudo leer la última carga:', e.message)
+          if (vigente) setUltima(null)
+        })
+    void leer()
+    const t = window.setInterval(() => void leer(), 30000)
     return () => {
       vigente = false
+      window.clearInterval(t)
     }
   }, [])
   // La preferencia del menú se guarda fuera del cambio de estado (sin efectos secundarios en el setState).
@@ -76,6 +81,9 @@ export default function Layout() {
     }
   }, [esAdmin])
   const enCurso = solicitud?.estado === 'pedida' || solicitud?.estado === 'en curso'
+  // La alerta solo vale si no hubo una carga buena posterior a la solicitud fallida.
+  const falloPendiente =
+    solicitud?.estado === 'error' && (!ultima || new Date(ultima) < new Date(solicitud.ejecutado_en))
   const pedirCarga = async () => {
     setPidiendo(true)
     setErrorCarga(null)
@@ -112,7 +120,7 @@ export default function Layout() {
               </span>
             )}
             {errorCarga && <span className="usuario" title={errorCarga}>No se pudo pedir la carga</span>}
-            {!errorCarga && solicitud?.estado === 'error' && (
+            {!errorCarga && falloPendiente && (
               <span className="usuario" title={solicitud.detalle}>Última carga pedida falló</span>
             )}
             <button className="boton secundario" onClick={() => void pedirCarga()} disabled={enCurso || pidiendo}
