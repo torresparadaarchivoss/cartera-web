@@ -107,6 +107,7 @@ export interface Cuenta {
   tasa: number
   comision: number
   paga_cuota: boolean
+  excluida: boolean  // gestor Legal con bucket de inicio (no Legal ni CJT): no cuenta para comisión ni cumplimiento
   codigo_visita: string
 }
 
@@ -206,16 +207,23 @@ export function cuentas(
     const categoria = legal ? LEGAL : cjt ? CJT : bucket === null || bucket === undefined || Number.isNaN(bucket) ? SIN_DUE : String(Math.trunc(bucket))
     const recaudo = recEf.get(k) ?? 0
     const recaudoDmt = recDmt.get(k) ?? 0
-    const conDmt = recaudoDmt > 0
-    const evaluado = conDmt ? recaudoDmt : recaudo
+    // Recaudo normal y DMT: se queda la opción de mayor comisión (regla del cierre). Si hay una sola, esa.
+    const tasaEf = prm.tasaEfectiva[categoria] ?? 0
+    const tasaDm = prm.tasaDmt[categoria] ?? 0
+    const comEf = Math.min(recaudo, recaudoMeta) * tasaEf
+    const comDm = recaudoDmt > 0 ? Math.min(recaudoDmt, recaudoMeta) * tasaDm : -1
+    const usaDmt = recaudoDmt > 0 && comDm > comEf
+    const evaluado = usaDmt ? recaudoDmt : recaudo
     const recaudoValido = Math.min(evaluado, recaudoMeta)
-    const tasa = (conDmt ? prm.tasaDmt[categoria] : prm.tasaEfectiva[categoria]) ?? 0
+    const tasa = usaDmt ? tasaDm : tasaEf
+    // Legal con bucket de inicio: la cuenta se señala y no paga comisión ni cuenta para cumplimiento.
+    const excluida = m.equipo === LEGAL && /^[0-9]$/.test(categoria)
     salida.push({
       usuario: par.usuario, equipo: m.equipo, supervisor: m.supervisor, credito: par.credito,
       fecha_asignacion: par.fecha_asignacion, visita_valida: validasKeys.has(k), categoria,
       saldo: base?.saldo ?? 0, cuota, recaudo_meta: recaudoMeta, recaudo, recaudo_dmt: recaudoDmt,
-      recaudo_valido: recaudoValido, tasa, comision: recaudoValido * tasa,
-      paga_cuota: recaudoValido > 0 && recaudoValido >= cuota,
+      recaudo_valido: recaudoValido, tasa: excluida ? 0 : tasa, comision: excluida ? 0 : recaudoValido * tasa,
+      paga_cuota: !excluida && recaudoValido > 0 && recaudoValido >= cuota, excluida,
       codigo_visita: [...(codigos.get(k) ?? [])].sort().join(', '),
     })
   }

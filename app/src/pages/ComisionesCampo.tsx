@@ -142,13 +142,13 @@ export default function ComisionesCampo() {
     hojas.push({
       nombre: 'Detalle',
       columnas: ['Motorizado', 'Equipo', 'Crédito', 'Asignación', 'Visita válida', 'Bucket inicio de mes', 'Saldo capital', 'Cuota',
-        'Recaudo meta', 'Recaudo', 'Recaudo DMT', 'Recaudo válido', 'Tasa', 'Comisión', 'Paga cuota', 'Código de visita'],
+        'Recaudo meta', 'Recaudo', 'Recaudo DMT', 'Recaudo válido', 'Tasa', 'Comisión', 'Paga cuota', 'Excluida (Legal con bucket)', 'Código de visita'],
       filas: cuentasCalc.map((c) => ({
         Motorizado: nombres.get(c.usuario) ?? c.usuario, Equipo: c.equipo, 'Crédito': c.credito,
         Asignación: c.fecha_asignacion, 'Visita válida': c.visita_valida ? 'Sí' : 'No', 'Bucket inicio de mes': c.categoria,
         'Saldo capital': c.saldo, Cuota: c.cuota, 'Recaudo meta': c.recaudo_meta, Recaudo: c.recaudo, 'Recaudo DMT': c.recaudo_dmt,
         'Recaudo válido': c.recaudo_valido, Tasa: c.tasa, Comisión: c.comision, 'Paga cuota': c.paga_cuota ? 'Sí' : 'No',
-        'Código de visita': c.codigo_visita,
+        'Excluida (Legal con bucket)': c.excluida ? 'Sí' : 'No', 'Código de visita': c.codigo_visita,
       })),
       formatos: FORMATO_DETALLE,
     })
@@ -258,7 +258,7 @@ export default function ComisionesCampo() {
             <thead>
               <tr><th>Equipo</th><th>Motorizado</th><th>Crédito</th><th>Asignada</th><th>Visita válida</th><th>Due</th>
                 <th>Saldo</th><th>Cuota</th><th>Recaudo meta</th><th>Recaudo</th><th>Recaudo DMT</th><th>Recaudo válido</th>
-                <th>Tasa</th><th>Comisión</th><th>Paga cuota</th><th>Código de visita</th></tr>
+                <th>Tasa</th><th>Comisión</th><th>Paga cuota</th><th>Excluida</th><th>Código de visita</th></tr>
             </thead>
             <tbody>
               {cuentasCalc.map((c) => (
@@ -267,7 +267,7 @@ export default function ComisionesCampo() {
                   <td>{c.visita_valida ? 'Sí' : 'No'}</td><td>{c.categoria}</td><td>{dinero(c.saldo, 2)}</td><td>{dinero(c.cuota, 2)}</td>
                   <td>{dinero(c.recaudo_meta, 2)}</td><td>{dinero(c.recaudo, 2)}</td><td>{dinero(c.recaudo_dmt, 2)}</td>
                   <td>{dinero(c.recaudo_valido, 2)}</td><td>{pct(c.tasa)}</td><td>{dinero(c.comision, 2)}</td>
-                  <td>{c.paga_cuota ? 'Sí' : 'No'}</td><td>{c.codigo_visita || '—'}</td>
+                  <td>{c.paga_cuota ? 'Sí' : 'No'}</td><td>{c.excluida ? 'Sí · Legal con bucket' : '—'}</td><td>{c.codigo_visita || '—'}</td>
                 </tr>
               ))}
             </tbody>
