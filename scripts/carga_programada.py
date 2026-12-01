@@ -70,7 +70,16 @@ def _duracion(seg: float) -> str:
 
 
 def _vigilar(intervalo_s: int = 15) -> int:
-    """Proceso permanente: revisa la solicitud cada pocos segundos y corre la carga en cuanto la web la pide."""
+    """Proceso permanente: revisa la solicitud cada pocos segundos y corre la carga en cuanto la web la pide.
+    Solo puede haber un vigilante: se bloquea un archivo mientras vive el proceso (Windows lo libera al terminar)."""
+    import msvcrt
+
+    candado = open(AQUI / ".vigilante.lock", "a+")
+    try:
+        msvcrt.locking(candado.fileno(), msvcrt.LK_NBLCK, 1)
+    except OSError:
+        print("Ya hay un vigilante corriendo; este proceso sale.", flush=True)
+        return 0
     while True:
         try:
             main(["--si-solicitada"])

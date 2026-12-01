@@ -191,6 +191,48 @@ export default function CoreografiasGestion() {
       </FilaKpi>
       <Nota texto={`Verde desde ${pct(umbralVerde, 0)}, amarillo desde ${pct(umbralAmarillo, 0)}. Entradas fuera de alcance: ${entero(total.fueraAlcance)}.`} />
 
+      <div className="dc-tarjeta">
+        <Titulo texto={`Prioridades de seguimiento (${entero(prioridades.length)})`} />
+        <div className="dc-nota-tip"><Ayuda texto="Episodios con coreografía cumplida o incumplida que todavía no se han recuperado. Primero los urgentes, luego por saldo de entrada. La acción y los días se toman del último corte de la carga." /></div>
+        {prioridades.length === 0 ? <p className="vacio">Ningún episodio pendiente de recuperar en este periodo.</p> : (
+          <div className="ventana">
+            <table className="dc-tabla">
+              <thead>
+                <tr><th>Acción</th><th>Crédito</th><th>Segmento</th><th>Gestor</th><th>Supervisor</th><th>Coreografía</th>
+                  <th>Estado</th><th>Paso fallido</th><th>Días desde el fallo</th><th>Saldo de entrada</th></tr>
+              </thead>
+              <tbody>
+                {prioridades.map((x) => (
+                  <tr key={`${x.credito}|${x.fecha_entrada}`}>
+                    <td>{x.accion ?? '—'}</td><td>{x.credito}</td><td>{x.segmento ?? '—'}</td><td>{nombreGestor(x.gestor ?? '')}</td>
+                    <td>{x.supervisor ?? '—'}</td><td>{x.coreografia ?? '—'}</td><td>{x.estado ?? '—'}</td>
+                    <td>{x.paso_fallido ?? 'Días sin gestión'}</td><td>{x.dias_desde_fallo ?? '—'}</td><td>{dinero(x.saldo_entrada)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="dc-tarjeta">
+        <Titulo texto="Acción de hoy" />
+        <table className="dc-tabla">
+          <thead><tr><th>Acción</th><th>Episodios</th><th>Saldo de entrada</th></tr></thead>
+          <tbody>
+            {['Urgente', 'Visitar hoy', 'Llamar hoy', 'Sin acción hoy'].map((acc) => {
+              const xs = filtrados.filter((x) => x.accion === acc)
+              return (
+                <tr key={acc}>
+                  <td>{acc}</td><td>{entero(xs.length)}</td><td>{dinero(xs.reduce((t, x) => t + (x.saldo_entrada ?? 0), 0))}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+        <div className="dc-nota-tip"><Ayuda texto="Urgente: vencida sin recuperar. Visitar hoy y Llamar hoy: abierta dentro del plazo. Sin acción hoy: abierta sin alerta." /></div>
+      </div>
+
       <Tabla titulo={`Cumplimiento por ${desglose.toLowerCase()}`} etiquetaFila={desglose}
         cabeceras={[
           { etiqueta: 'Episodios', formato: entero }, { etiqueta: 'Saldo de entrada', formato: (x) => dinero(x) },
@@ -288,79 +330,6 @@ export default function CoreografiasGestion() {
         </div>
       </div>
 
-      {gestiones && (
-        <div className="dc-tarjeta">
-          <Titulo texto="Productividad por gestor · Call Center y campo" />
-          <div className="dc-nota-tip"><Ayuda texto="Campo: usuarios con rol visitador (sus gestiones de McCollect). Call Center: el resto. Episodios y cumplimiento: los episodios de los que es gestor asignado." /></div>
-          <div className="ventana">
-            <table className="dc-tabla">
-              <thead><tr><th>Usuario</th><th>Canal</th><th>Gestiones</th><th>Contactos</th><th>RPC</th><th>PRP</th><th>Episodios</th><th>% coreografía</th></tr></thead>
-              <tbody>
-                {[...new Set(gestiones.map((g) => g.usuario.trim().toLowerCase()))]
-                  .filter((u) => u && !['arrivasg', 'cdhidalgog', 'eabaltodanom', 'gssolag', 'instacredit', 'jmcastillod', 'mggutierrezl', 'mncanasg'].includes(u))
-                  .map((u) => {
-                    const xs = gestiones.filter((g) => g.usuario.trim().toLowerCase() === u && g.fecha_actividad.slice(0, 10) <= corte)
-                    const eps = filtrados.filter((x) => (x.gestor ?? '').trim().toLowerCase() === u)
-                    const f = co.fila(eps)
-                    return { u, campo: roles.get(u) === 'visitador',
-                      g: xs.length, c: xs.reduce((a, x) => a + x.contacto, 0), r: xs.reduce((a, x) => a + x.rpc, 0),
-                      p: xs.reduce((a, x) => a + x.prp, 0), e: eps.length, cumple: f.pasos.coreografia }
-                  })
-                  .sort((a, b) => b.g - a.g)
-                  .map((x) => (
-                    <tr key={x.u}>
-                      <td>{nombreGestor(x.u)}</td><td>{x.campo ? 'Campo' : 'Call Center'}</td><td>{entero(x.g)}</td>
-                      <td>{entero(x.c)}</td><td>{entero(x.r)}</td><td>{entero(x.p)}</td><td>{entero(x.e)}</td><td>{pct(x.cumple)}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      <div className="dc-tarjeta">
-        <Titulo texto={`Prioridades de seguimiento (${entero(prioridades.length)})`} />
-        <div className="dc-nota-tip"><Ayuda texto="Episodios con coreografía cumplida o incumplida que todavía no se han recuperado. Primero los urgentes, luego por saldo de entrada. La acción y los días se toman del último corte de la carga." /></div>
-        {prioridades.length === 0 ? <p className="vacio">Ningún episodio pendiente de recuperar en este periodo.</p> : (
-          <div className="ventana">
-            <table className="dc-tabla">
-              <thead>
-                <tr><th>Acción</th><th>Crédito</th><th>Segmento</th><th>Gestor</th><th>Supervisor</th><th>Coreografía</th>
-                  <th>Estado</th><th>Paso fallido</th><th>Días desde el fallo</th><th>Saldo de entrada</th></tr>
-              </thead>
-              <tbody>
-                {prioridades.map((x) => (
-                  <tr key={`${x.credito}|${x.fecha_entrada}`}>
-                    <td>{x.accion ?? '—'}</td><td>{x.credito}</td><td>{x.segmento ?? '—'}</td><td>{nombreGestor(x.gestor ?? '')}</td>
-                    <td>{x.supervisor ?? '—'}</td><td>{x.coreografia ?? '—'}</td><td>{x.estado ?? '—'}</td>
-                    <td>{x.paso_fallido ?? 'Días sin gestión'}</td><td>{x.dias_desde_fallo ?? '—'}</td><td>{dinero(x.saldo_entrada)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      <div className="dc-tarjeta">
-        <Titulo texto="Acción de hoy" />
-        <table className="dc-tabla">
-          <thead><tr><th>Acción</th><th>Episodios</th><th>Saldo de entrada</th></tr></thead>
-          <tbody>
-            {['Urgente', 'Visitar hoy', 'Llamar hoy', 'Sin acción hoy'].map((acc) => {
-              const xs = filtrados.filter((x) => x.accion === acc)
-              return (
-                <tr key={acc}>
-                  <td>{acc}</td><td>{entero(xs.length)}</td><td>{dinero(xs.reduce((t, x) => t + (x.saldo_entrada ?? 0), 0))}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-        <div className="dc-nota-tip"><Ayuda texto="Urgente: vencida sin recuperar. Visitar hoy y Llamar hoy: abierta dentro del plazo. Sin acción hoy: abierta sin alerta." /></div>
-      </div>
-
       <div className="dc-tarjeta">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <Titulo texto={`Episodios fuera de coreografía (${entero(fuera.length)})`} />
@@ -415,6 +384,37 @@ export default function CoreografiasGestion() {
           </>
         )}
       </div>
+      {gestiones && (
+        <div className="dc-tarjeta">
+          <Titulo texto="Productividad por gestor · Call Center y campo" />
+          <div className="dc-nota-tip"><Ayuda texto="Campo: usuarios con rol visitador (sus gestiones de McCollect). Call Center: el resto. Episodios y cumplimiento: los episodios de los que es gestor asignado." /></div>
+          <div className="ventana">
+            <table className="dc-tabla">
+              <thead><tr><th>Usuario</th><th>Canal</th><th>Gestiones</th><th>Contactos</th><th>RPC</th><th>PRP</th><th>Episodios</th><th>% coreografía</th></tr></thead>
+              <tbody>
+                {[...new Set(gestiones.map((g) => g.usuario.trim().toLowerCase()))]
+                  .filter((u) => u && !['arrivasg', 'cdhidalgog', 'eabaltodanom', 'gssolag', 'instacredit', 'jmcastillod', 'mggutierrezl', 'mncanasg'].includes(u))
+                  .map((u) => {
+                    const xs = gestiones.filter((g) => g.usuario.trim().toLowerCase() === u && g.fecha_actividad.slice(0, 10) <= corte)
+                    const eps = filtrados.filter((x) => (x.gestor ?? '').trim().toLowerCase() === u)
+                    const f = co.fila(eps)
+                    return { u, campo: roles.get(u) === 'visitador',
+                      g: xs.length, c: xs.reduce((a, x) => a + x.contacto, 0), r: xs.reduce((a, x) => a + x.rpc, 0),
+                      p: xs.reduce((a, x) => a + x.prp, 0), e: eps.length, cumple: f.pasos.coreografia }
+                  })
+                  .sort((a, b) => b.g - a.g)
+                  .map((x) => (
+                    <tr key={x.u}>
+                      <td>{nombreGestor(x.u)}</td><td>{x.campo ? 'Campo' : 'Call Center'}</td><td>{entero(x.g)}</td>
+                      <td>{entero(x.c)}</td><td>{entero(x.r)}</td><td>{entero(x.p)}</td><td>{entero(x.e)}</td><td>{pct(x.cumple)}</td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
     </>
   )
 }
