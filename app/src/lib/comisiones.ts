@@ -1,12 +1,23 @@
 // Comisiones de campo (services/comisiones.py). Reglas del tablero de motorizados:
 // - Cuenta asignada: crédito × motorizado con visita en el mes; fecha de asignación = primera visita.
-// - Solo las visitas con resultado válido generan recaudo, con los pagos de los N días siguientes a cada visita
-//   (ventana [visita, visita + N]). Con varias visitas se toma la mayor ventana por motorizado × crédito.
-// - Recaudo DMT (mensaje con tercero / cliente fuera del país): si hay recaudo DMT, se evalúa ese y con tasa DMT.
-// - Recaudo meta = saldo vencido + cuota de la cartera del primer día (o del día de asignación). Válido = mín(evaluado, meta).
-// - Tasa por bucket de inicio de mes (loantape, cierre anterior); la cartera legal usa «Legal» y CJT/TEN usa «CJT». Comisión por mora con tope.
-// - Paga cuota: recaudo válido > 0 y ≥ cuota. Alcance = % que paga cuota ÷ meta, con tope. Comisión cuentas pago =
-//   monto × alcance.
+// Modelo de noviembre 2026 (confirmado; igual que services/comisiones.py):
+// - Visitas efectivas: solo los 12 resultados de la hoja Indicaciones. DMT: «Dejé mensaje con Tercero» y «Cliente Fuera del País».
+// - J (recaudo normal) = pagos desde la visita efectiva, sin límite de días. K (recaudo DMT) = pagos en los 10 días
+//   siguientes a la visita DMT. Se usa DMT solo si J no tiene valor y K > 0; en cualquier otro caso (también empate), J.
+// - Recaudo meta = saldo vencido + cuota de la cartera del primer día (o del día de asignación). Válido = mín(elegido, meta).
+// - Categoría = due de inicio de mes; la cartera legal (JUR) usa «Legal» y CJT/TEN usa «CJT».
+// - Por gestor y por cuenta: un gestor del equipo Legal cuenta solo créditos legales (JUR); un gestor Administrativo,
+//   solo los no legales. Lo que no le corresponde se señala (excluida) y no cuenta.
+// - Paga cuota: válido ≥ cuota (cuota 0 incluida). Alcance = % que paga ÷ meta de 42.53 %, tope 120 %. Comisión cuentas pago = monto × alcance.
+// - Equipo Legal: comisión fija por banda de eficiencia (válido ÷ saldo capital, en %).
+
+// Legal: comisión fija por banda de eficiencia (límite inferior en %). Sin banda, 0.
+export const BANDAS_LEGAL: [number, number][] = [[0.81, 600], [0.71, 550], [0.60, 500], [0.50, 400], [0.40, 350]]
+export function comisionLegal(valido: number, saldo: number): number {
+  const eff = saldo ? (valido / saldo) * 100 : 0
+  const banda = BANDAS_LEGAL.find(([minimo]) => eff >= minimo)
+  return banda ? banda[1] : 0
+}
 
 export const ADMIN = 'Administrativa'
 export const LEGAL = 'Legal'
@@ -28,7 +39,7 @@ export const TASA_DMT_DEFECTO: Record<string, number> = {
   '0': 0.005, '1': 0.01, '2': 0.02, '3': 0.02, '4': 0.02, '5': 0.03, '6': 0.03, [CJT]: 0.03, [LEGAL]: 0.025,
 }
 export const GENERALES_DEFECTO = {
-  tope_mora: 480, meta_cuentas_pago: 0.43, tope_alcance: 1.2, monto_cuentas_pago: 100, dias_dmt: 10,
+  tope_mora: 480, meta_cuentas_pago: 0.4253, tope_alcance: 1.2, monto_cuentas_pago: 100, dias_dmt: 10,
 }
 
 export interface Parametros {
@@ -80,7 +91,6 @@ export interface CarteraC {
   saldo_vencido: number | null
   valor_cuota: number | null
   due_inicio_mes: number | null
-  bucket_inicial: number | null  // mora del cierre de loantape anterior al día 1 (categoría de la comisión)
   tipo_cartera: string
   tipo_legal: string
 }
@@ -107,7 +117,7 @@ export interface Cuenta {
   tasa: number
   comision: number
   paga_cuota: boolean
-  excluida: boolean  // gestor Legal con bucket de inicio (no Legal ni CJT): no cuenta para comisión ni cumplimiento
+  excluida: boolean  // crédito que no corresponde al equipo del gestor (legal JUR ↔ administrativo): no cuenta
   codigo_visita: string
 }
 
@@ -117,6 +127,8 @@ export const esValido = (r: string) => {
   const validos = new Set(RESULTADOS_VALIDOS.map(sinTildes))
   return validos.has(sinTildes(r))
 }
+// Efectiva = válida y no DMT (los 12 resultados de Indicaciones).
+export const esEfectiva = (r: string) => esValido(r) && !esDmt(r)
 
 function sumarDias(iso: string, dias: number): string {
   const d = new Date(`${iso}T00:00:00Z`)
@@ -157,13 +169,13 @@ export function cuentas(
   const pagosPorCredito = new Map<string, PagoC[]>()
   for (const p of pagos) if (p.fecha <= hasta) pagosPorCredito.set(p.credito, [...(pagosPorCredito.get(p.credito) ?? []), p])
 
-  // Mayor recaudo de la ventana [visita, visita + N] por motorizado × crédito.
-  const ventana = (xs: VisitaF[]) => {
+  // Mayor recaudo por motorizado × crédito: pagos desde cada visita; con dias = null, sin límite (J); si no, [visita, visita + dias] (K).
+  const ventana = (xs: VisitaF[], dias: number | null) => {
     const mejor = new Map<string, number>()
     const vistas = new Map<string, Set<string>>()
     for (const x of xs) {
       const k = `${x.visitador}|${x.credito}`
-      const fin = sumarDias(x.fecha, prm.dias_dmt)
+      const fin = dias === null ? '9999-12-31' : sumarDias(x.fecha, dias)
       const suma = (pagosPorCredito.get(x.credito) ?? [])
         .filter((p) => p.fecha >= x.fecha && p.fecha <= fin).reduce((a, p) => a + p.pago, 0)
       const conjunto = vistas.get(k) ?? new Set<string>()
@@ -174,8 +186,8 @@ export function cuentas(
     }
     return mejor
   }
-  const recEf = ventana(v.filter((x) => !esDmt(x.resultado) && esValido(x.resultado)))
-  const recDmt = ventana(v.filter((x) => esDmt(x.resultado) && esValido(x.resultado)))
+  const recEf = ventana(v.filter((x) => esEfectiva(x.resultado)), null)
+  const recDmt = ventana(v.filter((x) => esValido(x.resultado) && esDmt(x.resultado)), prm.dias_dmt)
 
   // Código de visita: los códigos de resultado de las visitas válidas del par (como el tablero).
   const codigos = new Map<string, Set<string>>()
@@ -203,27 +215,26 @@ export function cuentas(
     const base = ini ?? cercana
     const legal = base?.tipo_cartera === LEGAL
     const cjt = !legal && ['CJT', 'TEN'].includes((base?.tipo_legal ?? '').trim().toUpperCase())
-    const bucket = base?.bucket_inicial
-    const categoria = legal ? LEGAL : cjt ? CJT : bucket === null || bucket === undefined || Number.isNaN(bucket) ? SIN_DUE : String(Math.trunc(bucket))
+    const due = base?.due_inicio_mes
+    const categoria = legal ? LEGAL : cjt ? CJT
+      : due === null || due === undefined || Number.isNaN(due) ? SIN_DUE : String(Math.min(6, Math.max(0, Math.trunc(due))))
     const recaudo = recEf.get(k) ?? 0
     const recaudoDmt = recDmt.get(k) ?? 0
-    // Recaudo normal y DMT: se queda la opción de mayor comisión (regla del cierre). Si hay una sola, esa.
+    // DMT solo si el normal no tiene valor; empate o normal con valor: normal.
     const tasaEf = prm.tasaEfectiva[categoria] ?? 0
     const tasaDm = prm.tasaDmt[categoria] ?? 0
-    const comEf = Math.min(recaudo, recaudoMeta) * tasaEf
-    const comDm = recaudoDmt > 0 ? Math.min(recaudoDmt, recaudoMeta) * tasaDm : -1
-    const usaDmt = recaudoDmt > 0 && comDm > comEf
+    const usaDmt = recaudo <= 0 && recaudoDmt > 0
     const evaluado = usaDmt ? recaudoDmt : recaudo
     const recaudoValido = Math.min(evaluado, recaudoMeta)
     const tasa = usaDmt ? tasaDm : tasaEf
-    // Legal con bucket de inicio: la cuenta se señala y no paga comisión ni cuenta para cumplimiento.
-    const excluida = m.equipo === LEGAL && /^[0-9]$/.test(categoria)
+    // Por gestor y por cuenta: el gestor Legal cuenta solo créditos legales (JUR); el Administrativo, solo los no legales.
+    const excluida = legal !== (m.equipo === LEGAL)
     salida.push({
       usuario: par.usuario, equipo: m.equipo, supervisor: m.supervisor, credito: par.credito,
       fecha_asignacion: par.fecha_asignacion, visita_valida: validasKeys.has(k), categoria,
       saldo: base?.saldo ?? 0, cuota, recaudo_meta: recaudoMeta, recaudo, recaudo_dmt: recaudoDmt,
       recaudo_valido: recaudoValido, tasa: excluida ? 0 : tasa, comision: excluida ? 0 : recaudoValido * tasa,
-      paga_cuota: !excluida && recaudoValido > 0 && recaudoValido >= cuota, excluida,
+      paga_cuota: !excluida && recaudoValido >= cuota, excluida,
       codigo_visita: [...(codigos.get(k) ?? [])].sort().join(', '),
     })
   }
@@ -252,7 +263,7 @@ export function resumenEquipo(cs: Cuenta[], equipo: MiembroC[], prm: Parametros,
   const miembros = equipo.filter((m) => m.equipo === eq).sort((a, b) => a.supervisor.localeCompare(b.supervisor) ||
     (nombres.get(a.usuario) ?? a.usuario).localeCompare(nombres.get(b.usuario) ?? b.usuario))
   return miembros.map((m) => {
-    const g = cs.filter((c) => c.usuario === m.usuario)
+    const g = cs.filter((c) => c.usuario === m.usuario && !c.excluida)  // lo excluido no cuenta para el equipo
     const n = g.length
     const paga = g.filter((c) => c.paga_cuota).length
     const saldo = g.reduce((a, c) => a + c.saldo, 0)
@@ -260,8 +271,10 @@ export function resumenEquipo(cs: Cuenta[], equipo: MiembroC[], prm: Parametros,
     const mora = g.reduce((a, c) => a + c.comision, 0)
     const cumple = n ? paga / n : null
     const alcance = prm.meta_cuentas_pago && cumple !== null ? Math.min(cumple / prm.meta_cuentas_pago, prm.tope_alcance) : 0
-    const comisionValida = Math.min(mora, prm.tope_mora)
-    const comisionCuentas = prm.monto_cuentas_pago * alcance
+    // Legal: comisión fija por banda de eficiencia; administrativo: mora con tope + cuentas que pagan.
+    const esLegal = eq === LEGAL
+    const comisionValida = esLegal ? comisionLegal(valido, saldo) : Math.min(mora, prm.tope_mora)
+    const comisionCuentas = esLegal ? 0 : prm.monto_cuentas_pago * alcance
     return {
       supervisor: m.supervisor, motorizado: nombres.get(m.usuario) ?? m.usuario, usuario: m.usuario,
       cuentas: n, cuentasValidas: paga, cumpleCuota: cumple, saldo, recaudoValido: valido,
