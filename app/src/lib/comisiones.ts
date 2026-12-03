@@ -2,8 +2,8 @@
 // - Cuenta asignada: crédito × motorizado con visita en el mes; fecha de asignación = primera visita.
 // Modelo de noviembre 2026 (confirmado; igual que services/comisiones.py):
 // - Visitas efectivas: solo los 12 resultados de la hoja Indicaciones. DMT: «Dejé mensaje con Tercero» y «Cliente Fuera del País».
-// - J (recaudo normal) = pagos desde la visita efectiva, sin límite de días. K (recaudo DMT) = pagos en los 10 días
-//   siguientes a la visita DMT. Se usa DMT solo si J no tiene valor y K > 0; en cualquier otro caso (también empate), J.
+// - Recaudo normal = pagos desde la visita efectiva, sin límite de días. Recaudo DMT = pagos en los 10 días siguientes
+//   a la visita DMT. Se usa DMT solo si el recaudo normal es 0 y el DMT es mayor que 0; en cualquier otro caso (también empate), normal.
 // - Recaudo meta = saldo vencido + cuota de la cartera del primer día (o del día de asignación). Válido = mín(elegido, meta).
 // - Categoría = due de inicio de mes; la cartera legal (JUR) usa «Legal» y CJT/TEN usa «CJT».
 // - Por gestor y por cuenta: un gestor del equipo Legal cuenta solo créditos legales (JUR); un gestor Administrativo,
@@ -169,7 +169,7 @@ export function cuentas(
   const pagosPorCredito = new Map<string, PagoC[]>()
   for (const p of pagos) if (p.fecha <= hasta) pagosPorCredito.set(p.credito, [...(pagosPorCredito.get(p.credito) ?? []), p])
 
-  // Mayor recaudo por motorizado × crédito: pagos desde cada visita; con dias = null, sin límite (J); si no, [visita, visita + dias] (K).
+  // Mayor recaudo por motorizado × crédito: pagos desde cada visita; con dias = null, sin límite (normal); si no, [visita, visita + dias] (DMT).
   const ventana = (xs: VisitaF[], dias: number | null) => {
     const mejor = new Map<string, number>()
     const vistas = new Map<string, Set<string>>()
