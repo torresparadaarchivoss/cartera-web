@@ -82,10 +82,10 @@ FROM dbo.t_mccollect_codigos_gestiones
 
 # Mora de inicio de mes: último cierre de loantape anterior al día 1 (services/loantape.py + loantape_queries.py).
 # Solo se traen crédito, JUR y días de mora: ningún dato personal del deudor sale de la base de origen.
-SQL_CIERRES = ("SELECT * FROM OPENQUERY([loantape], 'SELECT rmaster_codigo, MAX(f_reporte) AS f_reporte, "
-               "COUNT(*) AS filas FROM informix.loantape_his_musv GROUP BY rmaster_codigo')")
-SQL_MORA_LOANTAPE = ("SELECT * FROM OPENQUERY([loantape], 'SELECT comprobante, numero, codubidoc, diasmora "
-                     "FROM informix.loantape_his_musv WHERE rmaster_codigo = {codigo}')")
+# Loantape: tabla dbo.loantape_his_musv en la base LOAN_TAPE del mismo servidor de MCCOLLECT (sin OPENQUERY).
+# Cada cierre es un f_reporte (último día del mes).
+SQL_CIERRES = "SELECT f_reporte, COUNT(*) AS filas FROM LOAN_TAPE.dbo.loantape_his_musv GROUP BY f_reporte"
+SQL_MORA_LOANTAPE = ("SELECT credito, codubidoc, diasmora FROM LOAN_TAPE.dbo.loantape_his_musv WHERE f_reporte = ?")
 
 LIMITES_BUCKET = (0, 30, 60, 90, 120, 150)  # igual que config.py del Streamlit
 COLUMNAS = ["credito", "f_reporte", "saldo", "saldo_vencido", "dias_mora", "bucket_actual",
@@ -201,14 +201,13 @@ def leer_mora_inicial(ini: dt.date) -> pd.DataFrame:
     with conexion_origen() as con:
         cierres = pd.read_sql_query(SQL_CIERRES, con)
         cierres["f_reporte"] = pd.to_datetime(cierres["f_reporte"], errors="coerce")
-        cierres["rmaster_codigo"] = pd.to_numeric(cierres["rmaster_codigo"], errors="coerce")
-        cierres = cierres.dropna(subset=["rmaster_codigo", "f_reporte"]).sort_values("f_reporte")
+        cierres = cierres.dropna(subset=["f_reporte"]).sort_values("f_reporte")
         cierres = cierres[cierres["f_reporte"] < pd.Timestamp(ini)]
         if cierres.empty:
             return pd.DataFrame(columns=["credito", "bucket_inicial"]).astype({"bucket_inicial": "Int64"})
-        codigo = int(cierres.iloc[-1]["rmaster_codigo"])
-        lt = pd.read_sql_query(SQL_MORA_LOANTAPE.format(codigo=codigo), con)
-    lt["credito"] = lt.pop("comprobante").astype(str).str.strip() + " " + lt.pop("numero").astype(str).str.strip()
+        cierre = cierres.iloc[-1]["f_reporte"].date()
+        lt = pd.read_sql_query(SQL_MORA_LOANTAPE, con, params=[cierre])
+    lt["credito"] = lt["credito"].astype(str).str.strip()
     jur = lt["codubidoc"].fillna("").astype(str).str.strip().str.upper().eq("JUR")
     lt = lt.loc[~jur, ["credito", "diasmora"]]
     dias = pd.to_numeric(lt["diasmora"], errors="coerce")

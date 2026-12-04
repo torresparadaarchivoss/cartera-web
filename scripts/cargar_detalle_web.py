@@ -4,7 +4,7 @@ dashboard_cartera.
 
 Lectura (solo lectura):
 - MCCOLLECT (MCCOLLECT_CONN): cartera del mes, gestiones, catálogo de códigos, promesas del mes anterior y loantape
-  (cierre anterior al día 1, por OPENQUERY).
+  (cierre anterior al día 1: dbo.loantape_his_musv en LOAN_TAPE, sin OPENQUERY).
 - MASTER (MASTER_CONN): visitas de campo (HIST_VISITAS, por OPENQUERY al servidor de visitas).
 Escritura: SUPABASE_DB_URL.
 Opcional: VISITAS_LINKED_SERVER (por defecto SRV-MATINA, el mismo del Streamlit).
@@ -184,25 +184,46 @@ def tipo_ruta(s: pd.Series) -> pd.Series:
     return pd.Series(RUTA_FORANEA, index=s.index).where(~interna, RUTA_INTERNA).where(~vacio, SIN_DATO)
 
 
-def leer_cliente(ini: dt.date) -> pd.DataFrame:
-    """Un registro por crédito del último cierre de loantape anterior al día 1 (services/loantape.extraer_loantape)."""
+def leer_mora(ini: dt.date) -> pd.DataFrame:
+    """Status, días de mora y saldo por crédito del último cierre de loantape anterior al día 1 (sin datos personales).
+    Tabla dbo.loantape_his_musv en LOAN_TAPE (mismo servidor de MCCOLLECT, sin OPENQUERY); cierre = f_reporte."""
+    vacio = pd.DataFrame(columns=["credito", "f_cierre", "status", "diasmora", "saldo"])
     with cc.conexion_origen() as con:
-        cierres = pd.read_sql_query(cc.SQL_CIERRES, con)
+        cierres = pd.read_sql_query("SELECT DISTINCT f_reporte FROM LOAN_TAPE.dbo.loantape_his_musv", con)
         cierres["f_reporte"] = pd.to_datetime(cierres["f_reporte"], errors="coerce")
-        cierres["rmaster_codigo"] = pd.to_numeric(cierres["rmaster_codigo"], errors="coerce")
-        cierres = cierres.dropna(subset=["rmaster_codigo", "f_reporte"]).sort_values("f_reporte")
+        cierres = cierres.dropna(subset=["f_reporte"]).sort_values("f_reporte")
+        cierres = cierres[cierres["f_reporte"] < pd.Timestamp(ini)]
+        if cierres.empty:
+            return vacio
+        f_cierre = cierres.iloc[-1]["f_reporte"]
+        df = pd.read_sql_query("SELECT credito, status, diasmora, saldo FROM LOAN_TAPE.dbo.loantape_his_musv "
+                               "WHERE f_reporte = ?", con, params=[f_cierre.date()])
+    if df.empty:
+        return vacio
+    df["credito"] = df["credito"].astype(str).str.strip()
+    df["status"] = pd.to_numeric(df["status"], errors="coerce")
+    df["diasmora"] = pd.to_numeric(df["diasmora"], errors="coerce")
+    df["saldo"] = pd.to_numeric(df["saldo"], errors="coerce").astype(float)
+    df["f_cierre"] = f_cierre
+    return df.drop_duplicates("credito", keep="last")[["credito", "f_cierre", "status", "diasmora", "saldo"]].reset_index(drop=True)
+
+
+def leer_cliente(ini: dt.date) -> pd.DataFrame:
+    """Un registro por crédito del último cierre de loantape anterior al día 1 (services/loantape.extraer_loantape).
+    Tabla dbo.loantape_his_musv en LOAN_TAPE (mismo servidor de MCCOLLECT, sin OPENQUERY); cierre = f_reporte."""
+    with cc.conexion_origen() as con:
+        cierres = pd.read_sql_query("SELECT DISTINCT f_reporte FROM LOAN_TAPE.dbo.loantape_his_musv", con)
+        cierres["f_reporte"] = pd.to_datetime(cierres["f_reporte"], errors="coerce")
+        cierres = cierres.dropna(subset=["f_reporte"]).sort_values("f_reporte")
         cierres = cierres[cierres["f_reporte"] < pd.Timestamp(ini)]
         if cierres.empty:
             return pd.DataFrame(columns=cd.CLIENTE)
         f_cierre = cierres.iloc[-1]["f_reporte"]
-        codigo = int(cierres.iloc[-1]["rmaster_codigo"])  # entero: seguro dentro del literal de OPENQUERY
-        sql = (f"SELECT * FROM OPENQUERY([loantape], 'SELECT comprobante, numero, "
-               f"{', '.join(LT_COLUMNAS + LT_EXTRA)} FROM informix.loantape_his_musv "
-               f"WHERE rmaster_codigo = {codigo}')")
-        df = pd.read_sql_query(sql, con)
+        df = pd.read_sql_query(f"SELECT credito, {', '.join(LT_COLUMNAS + LT_EXTRA)} "
+                               "FROM LOAN_TAPE.dbo.loantape_his_musv WHERE f_reporte = ?", con, params=[f_cierre.date()])
     if df.empty:
         return pd.DataFrame(columns=cd.CLIENTE)
-    df.insert(0, "credito", df.pop("comprobante").astype(str).str.strip() + " " + df.pop("numero").astype(str).str.strip())
+    df["credito"] = df["credito"].astype(str).str.strip()
     for c in ("ciudad", "nombre_mod", "nombre_deudor", "genero", "ubicacion", "profesion", "dire_trabajo"):
         df[c] = df[c].astype("string").str.strip()
     df["fecha_renov"] = pd.to_datetime(df["fecha_renov"], errors="coerce")
@@ -259,6 +280,10 @@ def main() -> None:
     if desde is not None:
         print(f"Incremental desde {desde}.")
     cd.cargar_detalle(gestion, visita, cliente, ubicacion, (agentes, visitadores, supervisores), desde, prev, ini)
+    print("Leyendo status y mora del loantape (sin datos personales)…")
+    mora = leer_mora(ini)
+    cd.cargar_loantape_mora(mora)
+    print(f"Loantape (status y mora): {len(mora):,} filas.")
     print("Detalle cargado en Supabase (gestion y visita del mes).")
 
 
