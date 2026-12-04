@@ -29,6 +29,7 @@ export default function Resumen() {
   const [error, setError] = useState<string | null>(null)
   const [mora90, setMora90] = useState<datos.PuntoMora90[] | null>(null)
   const [proy, setProy] = useState<datos.Proyeccion90 | null>(null)
+  const [serieProy, setSerieProy] = useState<datos.PuntoProyeccion90[] | null>(null)
 
   useEffect(() => {
     if (!corte || !fechaBase || !filtros) return
@@ -56,6 +57,9 @@ export default function Resumen() {
     datos.proyeccion90(corte, fechaBase, filtros)
       .then((p) => vigente && setProy(p))
       .catch(() => vigente && setProy(null))
+    datos.proyeccion90Serie(finDeMes(fechaBase), filtros)
+      .then((s) => vigente && setSerieProy(s))
+      .catch(() => vigente && setSerieProy(null))
     return () => {
       vigente = false
     }
@@ -146,16 +150,14 @@ export default function Resumen() {
                 y: mora90.map((p) => p.indice_mora_90),
                 line: { color: '#06255B', width: 2.2 }, marker: { size: 4, color: '#4B9D45' },
               } as Data,
-              // Proyecciones del 90+ (tarjetas de Cartera): líneas punteadas que cubren el mes sin huecos. La del inicio
-              // es el valor proyectado del día 1 a fin de mes; la del cierre sale del último valor real hasta fin de mes.
-              ...(proy && proy.saldoIni ? [
-                { type: 'scatter', mode: 'lines+markers', name: 'Proyectado al inicio',
-                  x: [fechaBase, finDeMes(fechaBase)], y: [proy.saldoIniP90 / proy.saldoIni, proy.saldoIniP90 / proy.saldoIni],
-                  line: { color: '#93BF02', width: 2, dash: 'dot' }, marker: { size: 7, color: '#93BF02', symbol: 'diamond' } } as Data,
-                { type: 'scatter', mode: 'lines+markers', name: 'Proyectado al cierre',
-                  x: [corte, finDeMes(fechaBase)],
-                  y: [mora90[mora90.length - 1]?.indice_mora_90 ?? proy.saldoCierre90 / proy.saldoIni, proy.saldoCierre90 / proy.saldoIni],
-                  line: { color: '#F5821F', width: 2, dash: 'dot' }, marker: { size: 7, color: '#F5821F', symbol: 'diamond' } } as Data,
+              // Proyección diaria del mes (migración 0057): inicio y cierre como porcentaje del saldo inicial.
+              ...(serieProy && serieProy.length && serieProy[0].saldoIni ? [
+                { type: 'scatter', mode: 'lines', name: 'Proyectado inicio', x: serieProy.map((x) => x.fecha),
+                  y: serieProy.map((x) => (x.saldoIni ? x.saldoIniP90 / x.saldoIni : null)),
+                  line: { color: '#93BF02', width: 2, dash: 'dot' } } as Data,
+                { type: 'scatter', mode: 'lines', name: 'Proyectado al cierre', x: serieProy.map((x) => x.fecha),
+                  y: serieProy.map((x) => (x.saldoIni ? x.saldoCierre90 / x.saldoIni : null)),
+                  line: { color: '#F5821F', width: 2, dash: 'dot' } } as Data,
               ] : [])]}
               layout={{ yaxis: { tickformat: '.1%', rangemode: 'tozero' }, margin: { l: 60, r: 16, t: 20, b: 40 } }}
               alto={320}

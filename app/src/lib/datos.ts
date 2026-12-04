@@ -80,6 +80,28 @@ export interface PuntoMora90 {
   indice_mora_90: number | null
 }
 
+export interface PuntoProyeccion90 {
+  fecha: string
+  transcurridos: number
+  faltantes: number
+  saldoIni: number
+  cuentasIni: number
+  saldoIniP90: number
+  cuentasIniP90: number
+  saldoCierre90: number
+  cuentasCierre90: number
+}
+
+// Serie diaria de la proyección del 90+ del mes (migración 0057, réplica de modules/resumen._proyeccion_mes).
+export async function proyeccion90Serie(fecha: string, f: Filtros): Promise<PuntoProyeccion90[]> {
+  const filas = lanzar(await supabase.rpc('proyeccion90_serie', { p_fecha: fecha, p_supervisor: f.supervisor, p_tipo_credito: f.tipo_credito })) as
+    { fecha: string; transcurridos: number; faltantes: number; saldo_inicial: number; cuentas_inicial: number;
+      saldo_inicial_p90: number; cuentas_inicial_p90: number; saldo_cierre_90: number; cuentas_cierre_90: number }[]
+  return filas.map((r) => ({ fecha: r.fecha, transcurridos: r.transcurridos, faltantes: r.faltantes, saldoIni: Number(r.saldo_inicial),
+    cuentasIni: Number(r.cuentas_inicial), saldoIniP90: Number(r.saldo_inicial_p90), cuentasIniP90: Number(r.cuentas_inicial_p90),
+    saldoCierre90: Number(r.saldo_cierre_90), cuentasCierre90: Number(r.cuentas_cierre_90) }))
+}
+
 export async function mora90Serie(desde: string, fecha: string, f: Filtros): Promise<PuntoMora90[]> {
   return lanzar(await supabase.rpc('cartera_mora90_serie', { p_fecha: fecha, p_desde: desde, ...args(f) }))
 }
