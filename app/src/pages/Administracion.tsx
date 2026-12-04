@@ -12,7 +12,7 @@ import { EXCLUIDOS_GESTION_USUARIOS as EXCLUIDOS_GESTION } from '../lib/metas'
 // Pendiente: importar el catálogo desde el Excel de PRP, sincronizar usuarios desde las fuentes, parámetros de
 // comisión y coreografía, y recaudo legal (canal y meta por gestor).
 
-const SECCIONES = ['Usuarios', 'Asignación', 'Metas por usuario', 'Metas por bucket', 'Recaudo legal', 'Parámetros', 'Asuetos y presupuesto FPD'] as const
+const SECCIONES = ['Usuarios', 'Asignación', 'Metas por usuario', 'Metas por bucket', 'Recaudo legal', 'Comisiones', 'Coreografías'] as const
 type Seccion = (typeof SECCIONES)[number]
 const DEPARTAMENTOS = ['Administrativa', 'Legal']
 
@@ -120,8 +120,11 @@ export default function Administracion() {
       {seccion === 'Recaudo legal' && periodo && corte && (usuarios
         ? <RecaudoLegalAdmin periodo={periodo} corte={corte} usuarios={usuarios} onGuardado={(m) => setAviso(m)} />
         : sinDatos)}
-      {seccion === 'Parámetros' && periodo && <ParametrosAdmin periodo={periodo} onGuardado={(m) => setAviso(m)} />}
-      {seccion === 'Asuetos y presupuesto FPD' && <SeccionAsuetos onGuardado={(m) => setAviso(m)} />}
+      {seccion === 'Comisiones' && periodo && <ParametrosAdmin periodo={periodo} parte="comision" onGuardado={(m) => setAviso(m)} />}
+      {seccion === 'Coreografías' && periodo && <>
+        <ParametrosAdmin periodo={periodo} parte="coreo" onGuardado={(m) => setAviso(m)} />
+        <SeccionAsuetos onGuardado={(m) => setAviso(m)} />
+      </>}
     </div>
   )
 }

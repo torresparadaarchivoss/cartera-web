@@ -29,7 +29,7 @@ const GENERALES: { clave: keyof typeof GENERALES_DEFECTO; etiqueta: string; paso
   { clave: 'dias_dmt', etiqueta: 'Días de la ventana de recaudo (efectivas y DMT)', paso: '1' },
 ]
 
-export default function ParametrosAdmin({ periodo, onGuardado }: { periodo: string; onGuardado: (m: string) => void }) {
+export default function ParametrosAdmin({ periodo, parte, onGuardado }: { periodo: string; parte: 'comision' | 'coreo'; onGuardado: (m: string) => void }) {
   // Valores guardados del mes (o del último mes anterior): comisión por su clave, coreografía con prefijo «coreo:».
   const [valores, setValores] = useState<Record<string, string>>({})
   const [borrador, setBorrador] = useState<Record<string, string>>({})
@@ -84,7 +84,7 @@ export default function ParametrosAdmin({ periodo, onGuardado }: { periodo: stri
   return (
     <>
       <Nota texto={`Parámetros de ${periodo}. Un mes sin valores guardados usa los de fábrica (los del tablero).`} />
-      <div className="dc-tarjeta">
+      {parte === 'comision' && <div className="dc-tarjeta">
         <Titulo texto="Comisión de motorizados (tasas y topes)" />
         <div className="dc-nota-tip"><Ayuda texto="
           Tasas por due de inicio de mes (fracción): efectiva y DMT. Los valores mostrados son los del mes o los de fábrica.
@@ -114,9 +114,8 @@ export default function ParametrosAdmin({ periodo, onGuardado }: { periodo: stri
             ))}
           </tbody>
         </table>
-      </div>
-
-      <div className="dc-tarjeta">
+      </div>}
+      {parte === 'coreo' && <div className="dc-tarjeta">
         <Titulo texto="Coreografías de gestión" />
         <table className="dc-tabla">
           <tbody>
@@ -129,7 +128,7 @@ export default function ParametrosAdmin({ periodo, onGuardado }: { periodo: stri
             ))}
           </tbody>
         </table>
-      </div>
+      </div>}
 
       <button className="boton" onClick={guardar}>Guardar parámetros</button>
     </>
