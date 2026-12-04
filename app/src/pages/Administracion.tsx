@@ -152,7 +152,9 @@ function SeccionUsuarios({ usuarios, onGuardado }: { usuarios: Usuario[]; onGuar
   const [error, setError] = useState<string | null>(null)
   const excluido = (u: Usuario) => u.tipo === 'agente' && EXCLUIDOS_GESTION.has(u.usuario_norm.toLowerCase())
   const visible = (u: Usuario) => !excluido(u) || (legales?.has(u.usuario_norm.toLowerCase()) ?? false)
-  const lista = usuarios.filter((u) => u.tipo === tipo && visible(u) && (verInactivos || u.estado === 'activo'))
+  // Los de la cartera legal se ven aunque estén inactivos (como el filtro «Todos» de Streamlit); el resto de inactivos, con «Ver inactivos».
+  const legalVisible = (u: Usuario) => excluido(u) && (legales?.has(u.usuario_norm.toLowerCase()) ?? false)
+  const lista = usuarios.filter((u) => u.tipo === tipo && visible(u) && (verInactivos || u.estado === 'activo' || legalVisible(u)))
   const valor = (u: Usuario) => borrador[u.id] ?? { nombre: u.nombre_mostrado ?? '', estado: u.estado }
 
   const guardar = async () => {
