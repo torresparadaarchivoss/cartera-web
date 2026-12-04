@@ -17,6 +17,12 @@ interface Datos {
   coh: Cohorte
 }
 
+// Último día del mes de la fecha base (AAAA-MM-DD).
+function finDeMes(iso: string): string {
+  const d = new Date(`${iso}T00:00:00`)
+  return new Date(d.getFullYear(), d.getMonth() + 1, 0).toISOString().slice(0, 10)
+}
+
 export default function Resumen() {
   const { fecha: corte, fechaBase, filtros, cargando } = useDatos()
   const [datosMes, setDatosMes] = useState<Datos | null>(null)
@@ -139,7 +145,14 @@ export default function Resumen() {
                 x: mora90.map((p) => p.f_reporte),
                 y: mora90.map((p) => p.indice_mora_90),
                 line: { color: '#06255B', width: 2.2 }, marker: { size: 4, color: '#4B9D45' },
-              } as Data]}
+              } as Data,
+              // Proyecciones del 90+ (tarjetas de Cartera): al inicio en el día 1 y al cierre en el último día del mes.
+              ...(proy && proy.saldoIni ? [
+                { type: 'scatter', mode: 'markers', name: 'Proyectado al inicio', x: [fechaBase],
+                  y: [proy.saldoIniP90 / proy.saldoIni], marker: { size: 10, color: '#93BF02', symbol: 'diamond' } } as Data,
+                { type: 'scatter', mode: 'markers', name: 'Proyectado al cierre', x: [finDeMes(fechaBase)],
+                  y: [proy.saldoCierre90 / proy.saldoIni], marker: { size: 10, color: '#F5821F', symbol: 'diamond' } } as Data,
+              ] : [])]}
               layout={{ yaxis: { tickformat: '.1%', rangemode: 'tozero' }, margin: { l: 60, r: 16, t: 20, b: 40 } }}
               alto={320}
             />
