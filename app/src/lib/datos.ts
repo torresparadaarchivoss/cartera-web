@@ -661,3 +661,66 @@ export async function pedirCarga(): Promise<void> {
   const res = await supabase.rpc('solicitar_carga')
   if (res.error) throw new Error(res.error.message)
 }
+
+// Proyección del 90+ (réplica de services/proyeccion90.py, sin migración): universo = créditos del loantape del cierre
+// anterior (cliente_loantape, f_cierre = día anterior al día 1) que no son Legal en el día 1. Días de mora de inicio =
+// días de mora del día 1. Transcurridos = días del día 1 al corte (incluido); faltantes = días del mes − transcurridos.
+// Proyectado inicio = mora inicio + transcurridos; proyectado cierre = mora al corte + faltantes. Saldo actual = saldo al
+// corte (0 si ya no está). Sin filtros globales salvo supervisor y tipo de crédito (sobre el día 1).
+export interface Proyeccion90 {
+  transcurridos: number
+  faltantes: number
+  cuentasIni: number
+  saldoIni: number
+  cuentasIniP90: number
+  saldoIniP90: number
+  cuentasCierre90: number
+  saldoCierre90: number
+}
+
+const LEGAL_WEB = 'Legal'
+
+export async function proyeccion90(corte: string, f0: string, f: Filtros): Promise<Proyeccion90> {
+  const d0 = new Date(`${f0}T00:00:00`)
+  const cierreAnterior = new Date(d0.getTime() - 86400000).toISOString().slice(0, 10)
+  const cdia = new Date(`${corte}T00:00:00`)
+  const transcurridos = Math.round((cdia.getTime() - d0.getTime()) / 86400000) + 1
+  const diasMes = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate()
+  const faltantes = diasMes - transcurridos
+
+  const lt = await paginar<{ credito: string }>((desde) => supabase.from('cliente_loantape').select('credito')
+    .eq('f_cierre', cierreAnterior).order('credito').range(desde, desde + 999))
+  const universo = new Set(lt.map((r) => r.credito))
+
+  const ini = await paginar<{ credito: string; saldo: number; dias_mora: number; tipo_cartera: string | null;
+    supervisor: string | null; tipo_credito: string | null }>((desde) => supabase.from('cobranza_diaria')
+    .select('credito, saldo, dias_mora, tipo_cartera, supervisor, tipo_credito').eq('f_reporte', f0)
+    .order('credito').range(desde, desde + 999))
+  const cor = await paginar<{ credito: string; saldo: number; dias_mora: number; tipo_cartera: string | null }>((desde) =>
+    supabase.from('cobranza_diaria').select('credito, saldo, dias_mora, tipo_cartera').eq('f_reporte', corte)
+      .order('credito').range(desde, desde + 999))
+  const porCorte = new Map(cor.map((r) => [r.credito, r]))
+
+  const base = ini.filter((r) => universo.has(r.credito) && r.tipo_cartera !== LEGAL_WEB &&
+    (!f.supervisor.length || f.supervisor.includes(r.supervisor ?? '')) &&
+    (!f.tipo_credito.length || f.tipo_credito.includes(r.tipo_credito ?? '')))
+
+  let saldoIni = 0, cuentasIniP90 = 0, saldoIniP90 = 0, cuentasCierre90 = 0, saldoCierre90 = 0
+  for (const r of base) {
+    saldoIni += Number(r.saldo) || 0
+    if ((Number(r.dias_mora) || 0) + transcurridos > 90) {
+      cuentasIniP90 += 1
+      saldoIniP90 += Number(r.saldo) || 0
+    }
+    const c = porCorte.get(r.credito)
+    if (!c || c.tipo_cartera === LEGAL_WEB) continue
+    if ((Number(c.dias_mora) || 0) + faltantes > 90) {
+      cuentasCierre90 += 1
+      saldoCierre90 += Number(c.saldo) || 0
+    }
+  }
+  return {
+    transcurridos, faltantes, cuentasIni: base.length, saldoIni, cuentasIniP90, saldoIniP90,
+    cuentasCierre90, saldoCierre90,
+  }
+}

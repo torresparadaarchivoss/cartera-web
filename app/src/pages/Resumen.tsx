@@ -22,6 +22,7 @@ export default function Resumen() {
   const [datosMes, setDatosMes] = useState<Datos | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [mora90, setMora90] = useState<datos.PuntoMora90[] | null>(null)
+  const [proy, setProy] = useState<datos.Proyeccion90 | null>(null)
 
   useEffect(() => {
     if (!corte || !fechaBase || !filtros) return
@@ -38,6 +39,17 @@ export default function Resumen() {
         if (vigente) setDatosMes({ hoy, ini, flujo, b0, coh })
       })
       .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
+  }, [corte, fechaBase, filtros])
+
+  useEffect(() => {
+    if (!corte || !fechaBase || !filtros) return
+    let vigente = true
+    datos.proyeccion90(corte, fechaBase, filtros)
+      .then((p) => vigente && setProy(p))
+      .catch(() => vigente && setProy(null))
     return () => {
       vigente = false
     }
@@ -96,6 +108,12 @@ export default function Resumen() {
         <Kpi etiqueta="Índice de mora 90+" valor={pct(hoy.indice_mora_90)}
           detalle={`${dmora !== null ? `${pp(dmora)} vs inicio · ` : ''}${dinero(hoy.saldo_mora_90)} en mora 90+`}
           tono={(dmora ?? 0) > 0 ? 'malo' : 'bueno'} />
+        <Kpi etiqueta="Índice de mora 90+ proyectado al inicio"
+          valor={proy && proy.saldoIni ? pct(proy.saldoIniP90 / proy.saldoIni) : '—'}
+          detalle={proy ? `saldo ${dinero(proy.saldoIniP90)} · ${entero(proy.cuentasIniP90)} cuentas` : undefined} />
+        <Kpi etiqueta="Índice de mora 90+ proyectado al cierre"
+          valor={proy && proy.saldoIni ? pct(proy.saldoCierre90 / proy.saldoIni) : '—'}
+          detalle={proy ? `saldo ${dinero(proy.saldoCierre90)} · ${entero(proy.cuentasCierre90)} cuentas · ${entero(proy.faltantes)} días faltantes` : undefined} />
       </FilaKpi>
 
       <Titulo texto="Gestión del mes-Bucket 0 en adelante"
