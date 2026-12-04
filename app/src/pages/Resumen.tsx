@@ -94,7 +94,7 @@ export default function Resumen() {
           detalle={variacion !== null ? `${pct(variacion)} vs ${fecha(fechaBase)}` : undefined} />
         <Kpi etiqueta="Cuentas activas" valor={entero(hoy.cuentas)} detalle={`${entero(ini.cuentas)} al ${fecha(fechaBase)}`} />
         <Kpi etiqueta="Índice de mora 90+" valor={pct(hoy.indice_mora_90)}
-          detalle={dmora !== null ? `${pp(dmora)} vs inicio` : undefined}
+          detalle={`${dmora !== null ? `${pp(dmora)} vs inicio · ` : ''}${dinero(hoy.saldo_mora_90)} en mora 90+`}
           tono={(dmora ?? 0) > 0 ? 'malo' : 'bueno'} />
       </FilaKpi>
 
@@ -134,9 +134,9 @@ export default function Resumen() {
       <Titulo texto="Evolución de mora (cohorte del primer día)"
         ayuda="Cohorte congelada: créditos activos el primer día del mes, con su bucket de inicio (loantape). Mejora, mantiene o desmejora según el bucket a la fecha de corte; saldo y cuentas sobre la base del primer día." />
       <FilaKpi>
-        <Kpi etiqueta="Mejora" valor={pct(mv('Mejora').pct_saldo)} detalle={`${entero(mv('Mejora').creditos)} cuentas`} tono="bueno" />
-        <Kpi etiqueta="Mantiene" valor={pct(mv('Mantiene').pct_saldo)} detalle={`${entero(mv('Mantiene').creditos)} cuentas`} />
-        <Kpi etiqueta="Desmejora" valor={pct(mv('Desmejora').pct_saldo)} detalle={`${entero(mv('Desmejora').creditos)} cuentas`} tono="malo" />
+        <Kpi etiqueta="Mejora" valor={pct(mv('Mejora').pct_saldo)} detalle={`${entero(mv('Mejora').creditos)} cuentas · ${dinero(mv('Mejora').saldo)}`} tono="bueno" />
+        <Kpi etiqueta="Mantiene" valor={pct(mv('Mantiene').pct_saldo)} detalle={`${entero(mv('Mantiene').creditos)} cuentas · ${dinero(mv('Mantiene').saldo)}`} />
+        <Kpi etiqueta="Desmejora" valor={pct(mv('Desmejora').pct_saldo)} detalle={`${entero(mv('Desmejora').creditos)} cuentas · ${dinero(mv('Desmejora').saldo)}`} tono="malo" />
         <Kpi etiqueta="Cuentas en la cohorte" valor={entero(coh.creditos_con_referencia)} detalle={`${entero(coh.creditos_sin_referencia)} sin referencia`} />
       </FilaKpi>
     </>
