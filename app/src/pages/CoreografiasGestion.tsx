@@ -138,7 +138,8 @@ export default function CoreografiasGestion() {
     .sort((a, b) => (ORDEN_ACCION[a.accion ?? ''] ?? 9) - (ORDEN_ACCION[b.accion ?? ''] ?? 9) ||
       (b.saldo_entrada ?? 0) - (a.saldo_entrada ?? 0))
 
-  // FPD por clase, con los filtros de supervisor y gestor del menú.
+  // FPD por clase: solo filtra por supervisor. La cosecha no trae tipo de crédito ni segmento, así que el filtro de
+  // Segmento (episodios) no aplica aquí. El segmento «FPD» de los episodios es otra población.
   const sup = filtros?.supervisor ?? []
   const fpdFiltrado = fpd.filter((x) => !sup.length || sup.includes(x.supervisor ?? ''))
   const fechaMedida = fpdFiltrado[0]?.fecha_evaluacion ?? null
@@ -361,6 +362,8 @@ export default function CoreografiasGestion() {
         <div className="dc-nota-tip"><Ayuda texto="
           Cosecha renovada el mes anterior con primera cuota en este mes, sin restructurados. Tasa FPD = monto del pagaré de las
           FPD ÷ monto del pagaré de las que ciclaron. Cumplimiento = presupuesto ÷ tasa real (meta 100 %, tope 200 %).
+          Filtro: solo supervisor. No cambia con Segmento ni con Tipo de crédito, y no es el mismo universo que el segmento
+          FPD de los episodios (esos cuentan coreografías de productos FPD).
         " /></div>
         {fpdFiltrado.length === 0 ? <Nota tipo="alerta" texto="Sin cuentas de la cosecha que hayan ciclado a esta fecha." /> : (
           <>
