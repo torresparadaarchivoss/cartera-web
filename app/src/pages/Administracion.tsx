@@ -6,6 +6,7 @@ import * as adm from '../lib/administracion'
 import type { Asignacion, Asueto, MetaBucket, MetaUsuario, TipoUsuario, Usuario } from '../lib/administracion'
 import { Titulo, Ayuda } from '../components/Bloques'
 import { Radios } from '../components/Selectores'
+import { EXCLUIDOS_GESTION_USUARIOS as EXCLUIDOS_GESTION } from '../lib/metas'
 
 // Administración (modules/admin.py). Solo administradores generales: la base también lo exige (RLS).
 // Pendiente: importar el catálogo desde el Excel de PRP, sincronizar usuarios desde las fuentes, parámetros de
@@ -127,6 +128,12 @@ export default function Administracion() {
 
 function SeccionUsuarios({ usuarios, onGuardado }: { usuarios: Usuario[]; onGuardado: (m: string) => void }) {
   const [tipo, setTipo] = useState<TipoUsuario>('agente')
+  // Excluidos de gestión telefónica: ocultos, salvo los de la cartera legal (legal_canal), que sí se ven para
+  // renombrar y cambiar estado. Los cálculos no cambian: siguen excluidos de metas, coreografías y comisiones.
+  const [legales, setLegales] = useState<Set<string> | null>(null)
+  useEffect(() => {
+    adm.gestoresLegales().then((l) => setLegales(new Set(l))).catch(() => setLegales(new Set()))
+  }, [])
   const [nuevo, setNuevo] = useState({ usuario: '', nombre: '', rol: 'agente' })
   const agregar = async () => {
     try {
@@ -140,7 +147,9 @@ function SeccionUsuarios({ usuarios, onGuardado }: { usuarios: Usuario[]; onGuar
   const [verInactivos, setVerInactivos] = useState(false)
   const [borrador, setBorrador] = useState<Record<number, { nombre: string; estado: 'activo' | 'inactivo' }>>({})
   const [error, setError] = useState<string | null>(null)
-  const lista = usuarios.filter((u) => u.tipo === tipo && (verInactivos || u.estado === 'activo'))
+  const excluido = (u: Usuario) => u.tipo === 'agente' && EXCLUIDOS_GESTION.has(u.usuario_norm.toLowerCase())
+  const visible = (u: Usuario) => !excluido(u) || (legales?.has(u.usuario_norm.toLowerCase()) ?? false)
+  const lista = usuarios.filter((u) => u.tipo === tipo && visible(u) && (verInactivos || u.estado === 'activo'))
   const valor = (u: Usuario) => borrador[u.id] ?? { nombre: u.nombre_mostrado ?? '', estado: u.estado }
 
   const guardar = async () => {
@@ -167,7 +176,7 @@ function SeccionUsuarios({ usuarios, onGuardado }: { usuarios: Usuario[]; onGuar
       </div>
       {error && <div className="error-pantalla">{error}</div>}
       <table className="dc-tabla">
-        <thead><tr><th>Usuario</th><th>Nombre mostrado</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Usuario</th><th>Nombre mostrado</th><th>Estado</th><th>Excluido de cálculos</th></tr></thead>
         <tbody>
           {lista.map((u) => {
             const v = valor(u)
@@ -180,6 +189,7 @@ function SeccionUsuarios({ usuarios, onGuardado }: { usuarios: Usuario[]; onGuar
                     <option value="activo">activo</option><option value="inactivo">inactivo</option>
                   </select>
                 </td>
+                <td>{excluido(u) ? 'Sí' : 'No'}</td>
               </tr>
             )
           })}

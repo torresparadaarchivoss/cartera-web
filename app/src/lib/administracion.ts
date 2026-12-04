@@ -203,3 +203,10 @@ export async function crearUsuario(u: { tipo: TipoUsuario; usuario: string; nomb
     id, tipo: u.tipo, usuario_norm: norm, nombre_mostrado: u.nombre?.trim() || norm, estado: 'activo', rol: u.rol,
   }).select('id'))
 }
+
+// Gestores de la cartera legal (legal_canal, cualquier mes), en minúsculas. Se usan para mostrar en Usuarios a los
+// excluidos de gestión que son de la cartera legal (como Streamlit, users_repository._legales).
+export async function gestoresLegales(): Promise<string[]> {
+  const filas = revisar(await supabase.from('legal_canal').select('gestor')) as { gestor: string | null }[]
+  return [...new Set(filas.map((f) => (f.gestor ?? '').trim().toLowerCase()).filter(Boolean))]
+}
