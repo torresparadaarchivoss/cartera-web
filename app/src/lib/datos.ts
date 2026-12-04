@@ -662,11 +662,13 @@ export async function pedirCarga(): Promise<void> {
   if (res.error) throw new Error(res.error.message)
 }
 
-// Proyección del 90+ (réplica de services/proyeccion90.py, sin migración): universo = créditos del loantape del cierre
-// anterior (cliente_loantape, f_cierre = día anterior al día 1) que no son Legal en el día 1. Días de mora de inicio =
-// días de mora del día 1. Transcurridos = días del día 1 al corte (incluido); faltantes = días del mes − transcurridos.
-// Proyectado inicio = mora inicio + transcurridos; proyectado cierre = mora al corte + faltantes. Saldo actual = saldo al
-// corte (0 si ya no está). Sin filtros globales salvo supervisor y tipo de crédito (sobre el día 1).
+// Proyección del 90+ (réplica de services/proyeccion90.py). Universo: cuentas del cierre de loantape anterior al mes
+// (loantape_mora, f_cierre = día anterior al día 1) con status 0. Días de mora de inicio y saldo inicial: del mismo
+// cierre (saldo del día 1 es igual). Transcurridos = día 1 a la fecha de seguimiento incluida; faltantes = días del mes
+// − transcurridos. Proyectado inicio = mora de inicio + transcurridos; proyectado cierre = mora actual + faltantes.
+// Saldo actual: cartera diaria de la fecha (si es el último día y existe el cierre de ese mes, la foto del cierre).
+// Exclusión: si es el último día y existe el cierre, status 1 en ese cierre; si no, JUR (tipo_cartera Legal) en la
+// cartera de la fecha. Requiere la migración 0056 (tabla loantape_mora) y la carga.
 export interface Proyeccion90 {
   transcurridos: number
   faltantes: number
@@ -687,40 +689,56 @@ export async function proyeccion90(corte: string, f0: string, f: Filtros): Promi
   const transcurridos = Math.round((cdia.getTime() - d0.getTime()) / 86400000) + 1
   const diasMes = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate()
   const faltantes = diasMes - transcurridos
+  const finMes = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).toISOString().slice(0, 10)
 
-  const lt = await paginar<{ credito: string }>((desde) => supabase.from('cliente_loantape').select('credito')
-    .eq('f_cierre', cierreAnterior).order('credito').range(desde, desde + 999))
-  const universo = new Set(lt.map((r) => r.credito))
-
-  const ini = await paginar<{ credito: string; saldo: number; dias_mora: number; tipo_cartera: string | null;
-    supervisor: string | null; tipo_credito: string | null }>((desde) => supabase.from('cobranza_diaria')
-    .select('credito, saldo, dias_mora, tipo_cartera, supervisor, tipo_credito').eq('f_reporte', f0)
-    .order('credito').range(desde, desde + 999))
-  const cor = await paginar<{ credito: string; saldo: number; dias_mora: number; tipo_cartera: string | null }>((desde) =>
-    supabase.from('cobranza_diaria').select('credito, saldo, dias_mora, tipo_cartera').eq('f_reporte', corte)
+  const lt = await paginar<{ credito: string; status: number | null; diasmora: number | null; saldo: number | null }>((desde) =>
+    supabase.from('loantape_mora').select('credito, status, diasmora, saldo').eq('f_cierre', cierreAnterior)
       .order('credito').range(desde, desde + 999))
-  const porCorte = new Map(cor.map((r) => [r.credito, r]))
+  const universo = lt.filter((r) => Number(r.status) === 0)
+  const moraInicio = new Map(universo.map((r) => [r.credito, Number(r.diasmora) || 0]))
+  // Cierre del mes de la fecha de seguimiento (solo si es el último día del mes).
+  const cierreDelCorte = corte === finMes
+    ? await paginar<{ credito: string; status: number | null; diasmora: number | null; saldo: number | null }>((desde) =>
+      supabase.from('loantape_mora').select('credito, status, diasmora, saldo').eq('f_cierre', corte)
+        .order('credito').range(desde, desde + 999))
+    : []
+  const hayCierre = cierreDelCorte.length > 0
 
-  const base = ini.filter((r) => universo.has(r.credito) && r.tipo_cartera !== LEGAL_WEB &&
+  const ini = await paginar<{ credito: string; saldo: number; supervisor: string | null; tipo_credito: string | null }>((desde) =>
+    supabase.from('cobranza_diaria').select('credito, saldo, supervisor, tipo_credito').eq('f_reporte', f0)
+      .order('credito').range(desde, desde + 999))
+  const enUniverso = ini.filter((r) => moraInicio.has(r.credito) &&
     (!f.supervisor.length || f.supervisor.includes(r.supervisor ?? '')) &&
     (!f.tipo_credito.length || f.tipo_credito.includes(r.tipo_credito ?? '')))
 
+  // Fecha de seguimiento: foto del cierre o cartera diaria.
+  const foto = new Map<string, { saldo: number; dias: number; status: number | null }>()
+  if (hayCierre) {
+    for (const r of cierreDelCorte) foto.set(r.credito, { saldo: Number(r.saldo) || 0, dias: Number(r.diasmora) || 0, status: r.status })
+  } else {
+    const cor = await paginar<{ credito: string; saldo: number; dias_mora: number; tipo_cartera: string | null }>((desde) =>
+      supabase.from('cobranza_diaria').select('credito, saldo, dias_mora, tipo_cartera').eq('f_reporte', corte)
+        .order('credito').range(desde, desde + 999))
+    for (const r of cor) foto.set(r.credito, { saldo: Number(r.saldo) || 0, dias: Number(r.dias_mora) || 0,
+      status: r.tipo_cartera === LEGAL_WEB ? 1 : 0 })
+  }
+
   let saldoIni = 0, cuentasIniP90 = 0, saldoIniP90 = 0, cuentasCierre90 = 0, saldoCierre90 = 0
-  for (const r of base) {
+  const vistos = new Set<string>()
+  for (const r of enUniverso) {
+    if (vistos.has(r.credito)) continue
+    vistos.add(r.credito)
     saldoIni += Number(r.saldo) || 0
-    if ((Number(r.dias_mora) || 0) + transcurridos > 90) {
+    if ((moraInicio.get(r.credito) ?? 0) + transcurridos > 90) {
       cuentasIniP90 += 1
       saldoIniP90 += Number(r.saldo) || 0
     }
-    const c = porCorte.get(r.credito)
-    if (!c || c.tipo_cartera === LEGAL_WEB) continue
-    if ((Number(c.dias_mora) || 0) + faltantes > 90) {
+    const x = foto.get(r.credito)
+    if (!x || x.status === 1) continue
+    if (x.dias + faltantes > 90) {
       cuentasCierre90 += 1
-      saldoCierre90 += Number(c.saldo) || 0
+      saldoCierre90 += x.saldo
     }
   }
-  return {
-    transcurridos, faltantes, cuentasIni: base.length, saldoIni, cuentasIniP90, saldoIniP90,
-    cuentasCierre90, saldoCierre90,
-  }
+  return { transcurridos, faltantes, cuentasIni: vistos.size, saldoIni, cuentasIniP90, saldoIniP90, cuentasCierre90, saldoCierre90 }
 }
