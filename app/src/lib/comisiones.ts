@@ -2,7 +2,7 @@
 // - Cuenta asignada: crédito × motorizado con visita en el mes; fecha de asignación = primera visita.
 // Modelo de noviembre 2026 (confirmado; igual que services/comisiones.py):
 // - Visitas efectivas: solo los 12 resultados de la hoja Indicaciones. DMT: «Dejé mensaje con Tercero» y «Cliente Fuera del País».
-// - Recaudo normal = pagos desde la visita efectiva, sin límite de días. Recaudo DMT = pagos en los 10 días siguientes
+// - Recaudo normal = unión de pagos: el pago del mismo día de una PPA, o el pago posterior a otra visita efectiva (sin límite de días); cada pago cuenta una vez. Recaudo DMT = pagos en los 10 días siguientes
 //   a la visita DMT. Se usa DMT solo si el recaudo normal es 0 y el DMT es mayor que 0; en cualquier otro caso (también empate), normal.
 // - Recaudo meta = saldo vencido + cuota de la cartera del primer día (o del día de asignación). Válido = mín(elegido, meta).
 // - Categoría = due de inicio de mes; la cartera legal (JUR) usa «Legal» y CJT/TEN usa «CJT».
@@ -186,7 +186,21 @@ export function cuentas(
     }
     return mejor
   }
-  const recEf = ventana(v.filter((x) => esEfectiva(x.resultado)), null)
+  // Recaudo normal (unión de pagos, como services/comisiones.py): cada pago cuenta una vez si lo abre
+  // una PPA del mismo día (pago pendiente por aplicar) o una visita efectiva de otro código desde su fecha.
+  const recEf = new Map<string, number>()
+  const efectivas = v.filter((x) => esEfectiva(x.resultado))
+  const grupos = new Map<string, VisitaF[]>()
+  for (const x of efectivas) grupos.set(`${x.visitador}|${x.credito}`, [...(grupos.get(`${x.visitador}|${x.credito}`) ?? []), x])
+  for (const [k, xs] of grupos) {
+    const credito = xs[0].credito
+    const fechasPpa = new Set(xs.filter((x) => sinTildes(x.resultado) === 'pago pendiente por aplicar').map((x) => x.fecha))
+    const fechasOtras = xs.filter((x) => sinTildes(x.resultado) !== 'pago pendiente por aplicar').map((x) => x.fecha)
+    const total = (pagosPorCredito.get(credito) ?? [])
+      .filter((p) => fechasPpa.has(p.fecha) || fechasOtras.some((f) => f <= p.fecha))
+      .reduce((a, p) => a + p.pago, 0)
+    recEf.set(k, total)
+  }
   const recDmt = ventana(v.filter((x) => esValido(x.resultado) && esDmt(x.resultado)), prm.dias_dmt)
 
   // Código de visita: los códigos de resultado de las visitas válidas del par (como el tablero).
