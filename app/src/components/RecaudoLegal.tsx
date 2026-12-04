@@ -8,7 +8,7 @@ import { MultiSelect } from './Selectores'
 import { nombreDe, useNombres } from '../lib/nombres'
 import { estiloCumpl, PUNTO_SEM, UMBRAL_AMARILLO, UMBRAL_VERDE } from '../lib/prorrateo'
 import {
-  COMPROBANTES, ORDEN_CANAL, SIN_ASIGNAR, SIN_CANAL, comprobanteDe, tablaAgente, tablaCanal,
+  ORDEN_CANAL, SIN_ASIGNAR, SIN_CANAL, tablaAgente, tablaCanal,
   type FilaAgente, type FilaLegal,
 } from '../lib/recaudo'
 
@@ -25,10 +25,10 @@ interface Datos {
 }
 
 export default function RecaudoLegal({ corte, fechaBase, factor }: { corte: string; fechaBase: string; factor: number }) {
+  const nombres = useNombres()
   const [datosLegal, setDatosLegal] = useState<Datos | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [canales, setCanales] = useState<string[]>([])
-  const [comprobantes, setComprobantes] = useState<string[]>([])
 
   useEffect(() => {
     let vigente = true
@@ -52,12 +52,12 @@ export default function RecaudoLegal({ corte, fechaBase, factor }: { corte: stri
     if (!datosLegal) return null
     const { creditos, meta, vigentes } = datosLegal
     const canal = tablaCanal(creditos, meta, factor)
-    const filtrados = creditos.filter((c) =>
-      (canales.length === 0 || canales.includes(canalDeCredito(c, meta))) &&
-      (comprobantes.length === 0 || comprobantes.includes(comprobanteDe(c))))
-    const agente = tablaAgente(filtrados, meta, factor, vigentes, UMBRAL_VERDE, UMBRAL_AMARILLO)
+    const filtrados = creditos.filter((c) => canales.length === 0 || canales.includes(canalDeCredito(c, meta)))
+    // Fuera de la tabla por agente (y de su total): «Margarita Castillo» y «Sin asignar» (AGENTES_OCULTOS_LEGAL en Streamlit).
+    const visibles = filtrados.filter((c) => c.gestor && nombreDe(nombres, c.gestor) !== 'Margarita Castillo')
+    const agente = tablaAgente(visibles, meta, factor, vigentes, UMBRAL_VERDE, UMBRAL_AMARILLO)
     return { canal, agente, sinCanal: sinCanalAgentes(creditos, meta) }
-  }, [datosLegal, factor, canales, comprobantes])
+  }, [datosLegal, factor, canales, nombres])
 
   if (error) return <div className="error-pantalla">No se pudo cargar el recaudo legal: {error}</div>
   if (!datosLegal || !vista) return <p className="vacio">Cargando recaudo legal…</p>
@@ -110,12 +110,10 @@ export default function RecaudoLegal({ corte, fechaBase, factor }: { corte: stri
 
       <div className="dc-tarjeta">
         <Titulo texto="Recaudo legal por agente"
-          ayuda="Canal y comprobante filtran los créditos. Canal: el del gestor. Meta: la individual del mes. % Alcance = recuperado ÷ meta del mes; el punto compara el recuperado con la meta a la fecha. Promesas vigentes: última promesa con fecha de pago desde la fecha de corte, de los créditos legales del agente." />
+          ayuda="El canal filtra los créditos por el canal del gestor. Meta: la individual del mes. % Alcance = recuperado ÷ meta del mes; el punto compara el recuperado con la meta a la fecha. Promesas vigentes: última promesa con fecha de pago desde la fecha de corte, de los créditos legales del agente." />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 16, marginBottom: 8 }}>
           <MultiSelect etiqueta="Canal" opciones={[...ORDEN_CANAL]} valor={canales} onChange={setCanales}
             placeholder="Todos los canales" />
-          <MultiSelect etiqueta="Comprobante" opciones={[...COMPROBANTES]} valor={comprobantes} onChange={setComprobantes}
-            placeholder="Todos los comprobantes" />
         </div>
         <TablaAgente mes={mes} filas={agente.filas} total={agente.total} />
         <div className="dc-nota-tip"><Ayuda texto="

@@ -3,7 +3,8 @@ import type * as React from "react"
 // config.py: la web no lee APP.ENV. Si el Streamlit usa otros, ajustar aquí.
 export const PESOS_DIAS = [1, 1, 1, 1, 1, 0.5, 0] // lunes ... domingo
 export const UMBRAL_VERDE = 1.0
-export const UMBRAL_AMARILLO = 0.8
+// Semáforo sin amarillo: verde desde 100 %, rojo por debajo (igual que el Streamlit).
+export const UMBRAL_AMARILLO = UMBRAL_VERDE
 
 // Fracción de la meta del mes transcurrida a la fecha de corte.
 export function factorProrrateo(inicio: string, corte: string): number {

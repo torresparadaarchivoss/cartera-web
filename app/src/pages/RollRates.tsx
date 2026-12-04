@@ -23,7 +23,7 @@ const DESTINOS = [...ORIGENES, 'Sin registro'] as const
 // Colores de celda del Streamlit (components/theme.CELDA_MOVIMIENTO).
 const COLOR = { Mejora: '#63BE7B', Mantiene: '#A3A8BD', Desmejora: '#F8696B', 'Sin registro': '#FFD966' }
 const UMBRAL_VERDE = 1
-const UMBRAL_AMARILLO = 0.8
+const UMBRAL_AMARILLO = UMBRAL_VERDE
 
 
 type Mov = 'Mejora' | 'Mantiene' | 'Desmejora' | 'Sin registro'

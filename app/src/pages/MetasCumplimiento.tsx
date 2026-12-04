@@ -20,7 +20,7 @@ const DIAS = ['Sin sábados', 'Con sábados'] as const
 const esSabado = (iso: string) => new Date(`${iso}T12:00:00`).getDay() === 6
 const MOSTRAR = ['% de la meta', 'Cantidad'] as const
 const UMBRAL_VERDE = 1
-const UMBRAL_AMARILLO = 0.8
+const UMBRAL_AMARILLO = UMBRAL_VERDE
 const ESC: Record<string, string> = { Rojo: CELDA_SEM.Rojo, Amarillo: CELDA_SEM.Amarillo, Verde: CELDA_SEM.Verde }
 
 // Agentes de call center: rol «agente» (los visitadores y supervisores que registran gestiones no cuentan).
@@ -192,7 +192,6 @@ export default function MetasCumplimiento() {
         <Kpi etiqueta="Usuarios" valor={entero(usuariosVisibles)} detalle={verInactivos ? 'todos' : 'activos'} />
         <Kpi etiqueta="Con metas" valor={entero(conMetaUsuarios)} detalle={`${entero(conMetaTodos.length)} indicadores`} />
         <Kpi etiqueta="En verde" valor={entero(cuenta('Verde'))} detalle="indicadores" tono="bueno" />
-        <Kpi etiqueta="En amarillo" valor={entero(cuenta('Amarillo'))} detalle="indicadores" tono="alerta" />
         <Kpi etiqueta="En rojo" valor={entero(cuenta('Rojo'))} detalle="indicadores" tono="malo" />
         <Kpi etiqueta="Mes transcurrido" valor={pct(factor)} detalle={`al ${fecha(corte)}`} tono="info" />
       </FilaKpi>
@@ -373,7 +372,7 @@ export default function MetasCumplimiento() {
         </div>
         <p style={{ fontSize: 12 }}>
           % cumplimiento: real acumulado ÷ meta a la fecha. % avance del mes: real ÷ meta del mes. Real del día: solo la fecha de
-          seguimiento. Verde ≥ {pct(UMBRAL_VERDE, 0)}, amarillo ≥ {pct(UMBRAL_AMARILLO, 0)}. Sin meta: —.
+          seguimiento. Verde ≥ {pct(UMBRAL_VERDE, 0)}; por debajo, rojo. Sin meta: —.
         </p>
       </div>
 

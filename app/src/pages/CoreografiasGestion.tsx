@@ -105,8 +105,7 @@ export default function CoreografiasGestion() {
   if (cargando || !episodios || !fpd || !config || !corte) return <p className="vacio">Cargando las coreografías…</p>
 
   const umbralVerde = config.umbral_verde ?? 0.9
-  const umbralAmarillo = config.umbral_amarillo ?? 0.7
-  const tono = (x: number | null) => (x === null ? 'neutro' : x >= umbralVerde ? 'bueno' : x >= umbralAmarillo ? 'alerta' : 'malo')
+  const tono = (x: number | null) => (x === null ? 'neutro' : x >= umbralVerde ? 'bueno' : 'malo')
   const total = co.fila(filtrados)
   const nombreGestor = (g: string) => usuarios.get(g.toLowerCase()) ?? g
 
@@ -190,7 +189,7 @@ export default function CoreografiasGestion() {
         <Kpi etiqueta="Vencidas sin recuperar" valor={entero(filtrados.filter((x) => x.estado === 'Vencido sin recuperar').length)} detalle="ya pasó el plazo de visita" tono="malo" />
         <Kpi etiqueta="Alertas sin gestión" valor={entero(total.alertas)} detalle={`≥ ${entero(config.dias_alerta_sin_gestion ?? 3)} días seguidos`} tono="malo" />
       </FilaKpi>
-      <Nota texto={`Verde desde ${pct(umbralVerde, 0)}, amarillo desde ${pct(umbralAmarillo, 0)}. Entradas fuera de alcance: ${entero(total.fueraAlcance)}.`} />
+      <Nota texto={`Verde desde ${pct(umbralVerde, 0)}; por debajo, rojo. Entradas fuera de alcance: ${entero(total.fueraAlcance)}.`} />
 
       <div className="dc-tarjeta">
         <Titulo texto={`Prioridades de seguimiento (${entero(prioridades.length)})`} />

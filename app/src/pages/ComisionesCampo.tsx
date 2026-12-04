@@ -21,7 +21,7 @@ const FORMATO_PLANILLA: Record<string, string> = {
   'Alcance cuentas pago': '0.00%', 'Comisión cuentas pago': '#,##0.00', 'Comisión total': '#,##0.00',
 }
 const FORMATO_DETALLE: Record<string, string> = {
-  'Saldo capital': '#,##0.00', Cuota: '#,##0.00', 'Recaudo meta': '#,##0.00', Recaudo: '#,##0.00', 'Recaudo DMT': '#,##0.00',
+  'Saldo capital': '#,##0.00', Cuota: '#,##0.00', 'Saldo vencido inicial': '#,##0.00', 'Recaudo meta': '#,##0.00', Recaudo: '#,##0.00', 'Recaudo DMT': '#,##0.00',
   'Recaudo válido': '#,##0.00', Tasa: '0.00%', Comisión: '#,##0.00',
 }
 
@@ -142,11 +142,11 @@ export default function ComisionesCampo() {
     hojas.push({
       nombre: 'Detalle',
       columnas: ['Motorizado', 'Equipo', 'Crédito', 'Asignación', 'Visita válida', 'Bucket inicio de mes', 'Saldo capital', 'Cuota',
-        'Recaudo meta', 'Recaudo', 'Recaudo DMT', 'Recaudo válido', 'Tasa', 'Comisión', 'Paga cuota', 'Excluida (Legal con bucket)', 'Código de visita'],
+        'Saldo vencido inicial', 'Recaudo meta', 'Recaudo', 'Recaudo DMT', 'Recaudo válido', 'Tasa', 'Comisión', 'Paga cuota', 'Excluida (Legal con bucket)', 'Código de visita'],
       filas: cuentasCalc.map((c) => ({
         Motorizado: nombres.get(c.usuario) ?? c.usuario, Equipo: c.equipo, 'Crédito': c.credito,
         Asignación: c.fecha_asignacion, 'Visita válida': c.visita_valida ? 'Sí' : 'No', 'Bucket inicio de mes': c.categoria,
-        'Saldo capital': c.saldo, Cuota: c.cuota, 'Recaudo meta': c.recaudo_meta, Recaudo: c.recaudo, 'Recaudo DMT': c.recaudo_dmt,
+        'Saldo capital': c.saldo, Cuota: c.cuota, 'Saldo vencido inicial': c.recaudo_meta - c.cuota, 'Recaudo meta': c.recaudo_meta, Recaudo: c.recaudo, 'Recaudo DMT': c.recaudo_dmt,
         'Recaudo válido': c.recaudo_valido, Tasa: c.tasa, Comisión: c.comision, 'Paga cuota': c.paga_cuota ? 'Sí' : 'No',
         'Excluida (Legal con bucket)': c.excluida ? 'Sí' : 'No', 'Código de visita': c.codigo_visita,
       })),
