@@ -4,20 +4,17 @@ import { useDatos } from '../lib/contexto'
 import * as datos from '../lib/datos'
 import type { BucketRecuperacion, FilaRecuperacion, MetasRecuperacion, PagoDia } from '../lib/datos'
 import { dinero, entero, fecha, pct } from '../lib/formato'
-import { FilaKpi, Grafico, Kpi, Nota, Titulo, TONOS, type Tono } from '../components/Bloques'
+import { FilaKpi, Grafico, Kpi, Nota, Titulo, type Tono } from '../components/Bloques'
 import { estiloCumpl, factorProrrateo, UMBRAL_AMARILLO, UMBRAL_VERDE } from '../lib/prorrateo'
-import RecaudoLegal from '../components/RecaudoLegal'
-import { SelectBox } from '../components/Selectores'
 
-// Recuperación (modules/recuperacion.py, tabla por bucket y pagos del mes). Pendiente: recaudo legal por canal y agente.
+// Recaudo Administrativo (modules/recuperacion.py): pagos de la cartera administrativa por bucket inicial del mes.
+// La cartera legal va en la página Recaudo legal.
 
-const BUCKETS: { etiqueta: string; valor: BucketRecuperacion }[] = [
-  { etiqueta: 'Del día del pago', valor: 'bucket_pago' },
-  { etiqueta: 'Inicial del mes', valor: 'bucket_inicial' },
-]
+// Bucket fijo: el inicial del mes (cohorte), como en Streamlit.
+const BUCKET: BucketRecuperacion = 'bucket_inicial'
 
-// Filas en el orden del Streamlit: buckets 0-6, Legal, Sin mora y Sin referencia.
-const ORDEN = ['0', '1', '2', '3', '4', '5', '6', 'Legal', 'Sin mora', 'Sin referencia']
+// Filas en el orden del Streamlit: buckets 0-6, Sin mora y Sin referencia (sin cartera legal).
+const ORDEN = ['0', '1', '2', '3', '4', '5', '6', 'Sin mora', 'Sin referencia']
 
 function tonoSemaforo(c: number | null): Tono {
   if (c === null) return 'neutro'
@@ -39,11 +36,11 @@ interface Fila {
   promedio: number | null
 }
 
-function construirFilas(rows: FilaRecuperacion[], meta: MetasRecuperacion, factor: number) {
-  const total = rows.find((r) => r.fila === 'Total')
-  const totalPagado = total?.pagado ?? 0
+function construirFilas(rowsAll: FilaRecuperacion[], meta: MetasRecuperacion, factor: number) {
+  // Solo cartera administrativa: la fila «Legal» no entra en la tabla ni en los totales.
+  const rows = rowsAll.filter((r) => r.fila !== 'Total' && r.fila !== 'Legal')
+  const totalPagado = rows.reduce((a, r) => a + r.pagado, 0)
   const metas: Record<string, number> = { ...meta.metaBucket }
-  if (meta.metaLegal !== null) metas.Legal = meta.metaLegal
   const porFila = new Map(rows.map((r) => [r.fila, r]))
   const claves = ORDEN.filter((k) => porFila.has(k) || k in metas)
 
@@ -72,8 +69,8 @@ function construirFilas(rows: FilaRecuperacion[], meta: MetasRecuperacion, facto
   const conMes = filas.filter((f) => f.metaMes !== null)
   const sumaFecha = conFecha.reduce((a, f) => a + (f.metaFecha ?? 0), 0)
   const sumaMes = conMes.reduce((a, f) => a + (f.metaMes ?? 0), 0)
-  const creditosTot = total?.creditos ?? 0
-  const pagosTot = total?.pagos ?? 0
+  const creditosTot = rows.reduce((a, r) => a + r.creditos, 0)  // con bucket inicial, cada crédito cae en una sola fila
+  const pagosTot = rows.reduce((a, r) => a + r.pagos, 0)
   const tot: Fila = {
     fila: 'Total',
     pagado: totalPagado,
@@ -91,7 +88,6 @@ function construirFilas(rows: FilaRecuperacion[], meta: MetasRecuperacion, facto
 
 export default function Recuperacion() {
   const { fecha: corte, fechaBase, filtros, cargando } = useDatos()
-  const [bucket, setBucket] = useState<BucketRecuperacion>('bucket_inicial')
   const [rows, setRows] = useState<FilaRecuperacion[] | null>(null)
   const [dias, setDias] = useState<PagoDia[]>([])
   const [meta, setMeta] = useState<MetasRecuperacion | null>(null)
@@ -102,7 +98,7 @@ export default function Recuperacion() {
     let vigente = true
     setError(null)
     Promise.all([
-      datos.recuperacionPorBucket(corte, bucket, filtros),
+      datos.recuperacionPorBucket(corte, BUCKET, filtros),
       datos.recuperacionPagosDia(corte, filtros),
       datos.metasRecuperacion(corte.slice(0, 7)),
     ])
@@ -116,7 +112,7 @@ export default function Recuperacion() {
     return () => {
       vigente = false
     }
-  }, [corte, fechaBase, filtros, bucket])
+  }, [corte, fechaBase, filtros])
 
   const factor = useMemo(() => (fechaBase && corte ? factorProrrateo(fechaBase, corte) : 1), [fechaBase, corte])
   const vista = useMemo(() => (rows && meta ? construirFilas(rows, meta, factor) : null), [rows, meta, factor])
@@ -128,8 +124,6 @@ export default function Recuperacion() {
   const { filas, tot } = vista
   const sinPagos = tot.pagado === 0 && filas.every((f) => f.metaMes === null)
 
-  const legal = filas.find((f) => f.fila === 'Legal')?.pagado ?? 0
-  const admin = tot.pagado - legal
   const cumpl = tot.cumplFecha
   const tonoCumpl = tonoSemaforo(cumpl)
   const metaFechaTot = tot.metaFecha
@@ -137,7 +131,7 @@ export default function Recuperacion() {
   const grafico = filas.filter((f) => f.fila !== 'Total')
   const dataBarras: Data[] = [{
     type: 'bar', x: grafico.map((f) => f.fila), y: grafico.map((f) => f.pagado), name: 'Pagado',
-    marker: { color: grafico.map((f) => (f.fila === 'Legal' ? TONOS.info : '#06255B')) },
+    marker: { color: '#06255B' },
   } as Data]
   const dataDias: Data[] = [
     { type: 'bar', x: dias.map((d) => d.fecha), y: dias.map((d) => d.pagado_dia), name: 'Pagado en el día',
@@ -165,10 +159,10 @@ export default function Recuperacion() {
 
   return (
     <>
-      <h1 style={{ marginBottom: 6 }}>Recaudo</h1>
+      <h1 style={{ marginBottom: 6 }}>Recaudo Administrativo</h1>
       <p className="dc-desc">
-        Pagos de clientes registrados en CHIRICO del primer día del mes a la fecha de seguimiento, por bucket de mora y
-        tipo de cartera del crédito. No se asocia a gestiones.
+        Pagos de clientes de la cartera administrativa registrados en CHIRICO del primer día del mes a la fecha de
+        seguimiento, por bucket inicial del mes. No incluye la cartera legal (JUR) ni se asocia a gestiones.
       </p>
       <Nota texto={`Pagos del ${fecha(fechaBase)} al ${fecha(corte)}. Meta prorrateada a la fecha: ${pct(factor)} del mes.`} />
 
@@ -177,20 +171,12 @@ export default function Recuperacion() {
         <Kpi etiqueta="Cumplimiento de meta" valor={pct(cumpl)}
           detalle={metaFechaTot !== null ? `meta a la fecha ${dinero(metaFechaTot)}` : 'sin meta'} tono={tonoCumpl} />
         <Kpi etiqueta="Créditos con pago" valor={entero(tot.creditos)} tono="info" />
-        <Kpi etiqueta="Cartera administrativa" valor={dinero(admin)}
-          detalle={tot.pagado ? `${pct(admin / tot.pagado)} del pagado` : undefined} />
-        <Kpi etiqueta="Cartera legal" valor={dinero(legal)}
-          detalle={tot.pagado ? `${pct(legal / tot.pagado)} del pagado` : undefined} />
         <Kpi etiqueta="Pago promedio por crédito" valor={dinero(tot.promedio)} />
       </FilaKpi>
 
       {sinPagos && <Nota tipo="alerta" texto="No hay pagos con los filtros seleccionados." />}
-      <Titulo texto="Pagos y meta por bucket de mora" />
+      <Titulo texto="Pagos y meta por bucket inicial del mes" />
       <div className="dc-tarjeta">
-        <div style={{ maxWidth: 260, marginBottom: 8 }}>
-          <SelectBox etiqueta="Bucket de mora" opciones={BUCKETS.map((b) => ({ valor: b.valor, etiqueta: b.etiqueta }))}
-            valor={bucket} onChange={setBucket} />
-        </div>
         <table className="dc-tabla">
           <thead>
             <tr>
@@ -212,10 +198,8 @@ export default function Recuperacion() {
           </tbody>
         </table>
         <p className="dc-nota-pie" style={{ fontSize: 12, marginTop: 8 }}>
-          Bucket {BUCKETS.find((b) => b.valor === bucket)?.etiqueta.toLowerCase()}. Cumpl. a la fecha = pagado ÷ meta
-          prorrateada. Cumpl. del mes = pagado ÷ meta del mes completo. Un crédito con pagos en buckets distintos cuenta en
-          cada uno. La fila «Legal» junta todos los pagos de la cartera legal (JUR el día del pago), en cualquier bucket,
-          contra la meta de Recaudo legal.
+          Bucket inicial del mes (cohorte). Cumpl. a la fecha = pagado ÷ meta prorrateada. Cumpl. del mes = pagado ÷ meta
+          del mes completo. La cartera legal no se muestra aquí: está en Recaudo legal.
         </p>
       </div>
 
@@ -227,8 +211,6 @@ export default function Recuperacion() {
           yaxis: { tickprefix: '$', tickformat: ',.0f' },
           yaxis2: { overlaying: 'y', side: 'right', tickprefix: '$', tickformat: ',.0f', showgrid: false, rangemode: 'tozero' },
         }} />
-
-      <RecaudoLegal corte={corte} fechaBase={fechaBase} factor={factor} />
     </>
   )
 }

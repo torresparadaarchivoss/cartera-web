@@ -26,6 +26,7 @@ function lazyConRecarga<T extends { default: React.ComponentType }>(cargar: () =
 const Resumen = lazyConRecarga(() => import('./pages/Resumen'))
 const Cartera = lazyConRecarga(() => import('./pages/Cartera'))
 const Recuperacion = lazyConRecarga(() => import('./pages/Recuperacion'))
+const RecaudoLegalPage = lazyConRecarga(() => import('./pages/RecaudoLegalPage'))
 const RollRates = lazyConRecarga(() => import('./pages/RollRates'))
 const CuentasGestionar = lazyConRecarga(() => import('./pages/CuentasGestionar'))
 const VisitasCampo = lazyConRecarga(() => import('./pages/VisitasCampo'))
@@ -82,6 +83,7 @@ export default function App() {
             <Route path="/" element={<Resumen />} />
             <Route path="/cartera" element={<Cartera />} />
             <Route path="/recuperacion" element={<Recuperacion />} />
+            <Route path="/recaudo-legal" element={<RecaudoLegalPage />} />
             <Route path="/rodamiento" element={<RollRates />} />
             <Route path="/roll-rates" element={<Navigate to="/rodamiento" replace />} />
             <Route path="/rodamiento-real" element={<Navigate to="/rodamiento" replace />} />
