@@ -58,8 +58,10 @@ export async function usuarios(): Promise<Usuario[]> {
 
 export async function guardarUsuarios(cambios: Pick<Usuario, 'id' | 'nombre_mostrado' | 'estado'>[]): Promise<void> {
   for (const c of cambios) {
-    revisar(await supabase.from('usuarios').update({ nombre_mostrado: c.nombre_mostrado, estado: c.estado }).eq('id', c.id)
-      .select('id'))
+    const filas = revisar(await supabase.from('usuarios').update({ nombre_mostrado: c.nombre_mostrado, estado: c.estado })
+      .eq('id', c.id).select('id'))
+    // Sin error, pero sin filas: la política de escritura (solo super admin) bloqueó el cambio. No avisar «guardado».
+    if (!filas || filas.length === 0) throw new Error(`No se guardó el usuario ${c.id}: sin permiso para escribir o no existe.`)
   }
 }
 

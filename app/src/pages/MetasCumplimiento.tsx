@@ -46,6 +46,7 @@ export default function MetasCumplimiento() {
   const [verInactivos, setVerInactivos] = useState(false)
   const [supervisor, setSupervisor] = useState('')
   const [departamento, setDepartamento] = useState('')
+  const [tramo, setTramo] = useState('')
   const [embudo, setEmbudo] = useState('')
   const [medidaDia, setMedidaDia] = useState(Object.keys(met.MEDIDAS_DIARIAS)[0])
   const [usuarios, setUsuarios] = useState<Usuario[] | null>(null)
@@ -95,7 +96,7 @@ export default function MetasCumplimiento() {
       .filter((u) => {
         const a = asig.filter((x) => x.usuario_id === u.id && x.periodo <= periodo)
           .sort((x, y) => y.periodo.localeCompare(x.periodo))[0]
-        return (!supervisor || a?.supervisor === supervisor) && (!departamento || a?.departamento === departamento)
+        return (!supervisor || a?.supervisor === supervisor) && (!departamento || a?.departamento === departamento) && (!tramo || a?.tramo === tramo)
       })
     const lista = base.map((u) => ({ id: u.id, nombre: u.nombre_mostrado || u.usuario_norm }))
     const norm = new Map(base.map((u) => [u.id, u.usuario_norm] as const))
@@ -103,7 +104,7 @@ export default function MetasCumplimiento() {
     const dia = tipo === 'agente' ? met.realAgentes(gestiones, corte, true) : met.realVisitadores(visitas, gestiones, corte, true)
     const factor = factorProrrateo(`${periodo}-01`, corte)
     return met.evaluar(tipo, lista, metas, acum, dia, norm, factor, UMBRAL_VERDE, UMBRAL_AMARILLO)
-  }, [usuarios, gestiones, visitas, corte, tipo, verInactivos, supervisor, departamento, metas, asig, periodo]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [usuarios, gestiones, visitas, corte, tipo, verInactivos, supervisor, departamento, tramo, metas, asig, periodo]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <div className="error-pantalla">No se pudieron cargar las metas: {error}</div>
   if (cargando || !usuarios || !gestiones || !visitas || !corte || !fechaBase) return <p className="vacio">Cargando las metas…</p>
@@ -112,6 +113,7 @@ export default function MetasCumplimiento() {
   const ind = indicadores.find((i) => i.clave === indicador) ?? indicadores[0]
   const porcentaje = mostrar === '% de la meta'
   const supervisores = [...new Set(asig.map((a) => a.supervisor).filter((s): s is string => !!s))].sort()
+  const tramos = [...new Set(asig.map((a) => a.tramo).filter((t): t is string => !!t))].sort()
   const enIndicador = ev.filter((f) => f.indicador === ind.clave)
     .sort((a, b) => (b.cumplimiento ?? -1) - (a.cumplimiento ?? -1) || a.nombre.localeCompare(b.nombre))
   const conMetaTodos = ev.filter((f) => f.meta_a_fecha !== null)
@@ -132,8 +134,9 @@ export default function MetasCumplimiento() {
 
   // Embudo del mes a la fecha (modules/metas._embudos): gestiones y cuentas, para el equipo filtrado o un agente.
   const elegido = usuarios.find((u) => u.tipo === 'agente' && esAgente(u) && u.usuario_norm.toLowerCase() === embudo.toLowerCase())
+  // Todo el equipo: todos los agentes, sin los filtros de Supervisor, Departamento y Tramo (como el embudo de Streamlit).
   const quienes = new Set(
-    (elegido ? [elegido] : usuarios.filter((u) => u.tipo === 'agente' && esAgente(u) && ev.some((f) => f.usuario_id === u.id)))
+    (elegido ? [elegido] : usuarios.filter((u) => u.tipo === 'agente' && esAgente(u) && (verInactivos || u.estado === 'activo')))
       .map((u) => u.usuario_norm.trim().toLowerCase()),
   )
   const gEmbudo = gestiones.filter((g) => quienes.has(g.usuario.trim().toLowerCase()) && g.fecha_actividad.slice(0, 10) <= corte)
@@ -154,7 +157,7 @@ export default function MetasCumplimiento() {
       const a = asig.filter((x) => x.usuario_id === u.id && x.periodo <= periodo).sort((x, y) => y.periodo.localeCompare(x.periodo))[0]
       return { ...u, nombre: u.nombre_mostrado || u.usuario_norm, departamento: a?.departamento ?? null, tramo: a?.tramo ?? null, supervisor: a?.supervisor ?? null }
     })
-    .filter((u) => (!supervisor || u.supervisor === supervisor) && (!departamento || u.departamento === departamento)))
+    .filter((u) => (!supervisor || u.supervisor === supervisor) && (!departamento || u.departamento === departamento) && (!tramo || u.tramo === tramo)))
   const diasDia = met.diasLaborables(gestiones, periodo, corte, PESOS_DIAS)
   const diario = met.cumplimientoDiario(gestiones, agentesFiltrados.map((u) => ({ id: u.id, norm: u.usuario_norm.toLowerCase() })),
     metas, diasDia, medidaDia, PESOS_DIAS)
@@ -182,6 +185,7 @@ export default function MetasCumplimiento() {
             <>
               <SelectBox etiqueta="Supervisor" opciones={[{ valor: '', etiqueta: 'Todos' }, ...supervisores.map((s) => ({ valor: s, etiqueta: s }))]} valor={supervisor} onChange={setSupervisor} />
               <SelectBox etiqueta="Departamento" opciones={[{ valor: '', etiqueta: 'Todos' }, { valor: 'Administrativa', etiqueta: 'Administrativa' }, { valor: 'Legal', etiqueta: 'Legal' }]} valor={departamento} onChange={setDepartamento} />
+              <SelectBox etiqueta="Tramo" opciones={[{ valor: '', etiqueta: 'Todos' }, ...tramos.map((t) => ({ valor: t, etiqueta: t }))]} valor={tramo} onChange={setTramo} />
             </>
           )}
         </div>
