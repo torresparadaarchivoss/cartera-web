@@ -146,12 +146,16 @@ export default function Resumen() {
                 y: mora90.map((p) => p.indice_mora_90),
                 line: { color: '#06255B', width: 2.2 }, marker: { size: 4, color: '#4B9D45' },
               } as Data,
-              // Proyecciones del 90+ (tarjetas de Cartera): al inicio en el día 1 y al cierre en el último día del mes.
+              // Proyecciones del 90+ (tarjetas de Cartera): líneas punteadas que cubren el mes sin huecos. La del inicio
+              // es el valor proyectado del día 1 a fin de mes; la del cierre sale del último valor real hasta fin de mes.
               ...(proy && proy.saldoIni ? [
-                { type: 'scatter', mode: 'markers', name: 'Proyectado al inicio', x: [fechaBase],
-                  y: [proy.saldoIniP90 / proy.saldoIni], marker: { size: 10, color: '#93BF02', symbol: 'diamond' } } as Data,
-                { type: 'scatter', mode: 'markers', name: 'Proyectado al cierre', x: [finDeMes(fechaBase)],
-                  y: [proy.saldoCierre90 / proy.saldoIni], marker: { size: 10, color: '#F5821F', symbol: 'diamond' } } as Data,
+                { type: 'scatter', mode: 'lines+markers', name: 'Proyectado al inicio',
+                  x: [fechaBase, finDeMes(fechaBase)], y: [proy.saldoIniP90 / proy.saldoIni, proy.saldoIniP90 / proy.saldoIni],
+                  line: { color: '#93BF02', width: 2, dash: 'dot' }, marker: { size: 7, color: '#93BF02', symbol: 'diamond' } } as Data,
+                { type: 'scatter', mode: 'lines+markers', name: 'Proyectado al cierre',
+                  x: [corte, finDeMes(fechaBase)],
+                  y: [mora90[mora90.length - 1]?.indice_mora_90 ?? proy.saldoCierre90 / proy.saldoIni, proy.saldoCierre90 / proy.saldoIni],
+                  line: { color: '#F5821F', width: 2, dash: 'dot' }, marker: { size: 7, color: '#F5821F', symbol: 'diamond' } } as Data,
               ] : [])]}
               layout={{ yaxis: { tickformat: '.1%', rangemode: 'tozero' }, margin: { l: 60, r: 16, t: 20, b: 40 } }}
               alto={320}
