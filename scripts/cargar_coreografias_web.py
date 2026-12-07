@@ -108,20 +108,19 @@ def leer_pagos(ini: dt.date, fin: dt.date) -> pd.DataFrame:
 def leer_loantape(ini: dt.date) -> pd.DataFrame:
     """Un registro por crédito del último cierre anterior al día 1."""
     with cc.conexion_origen() as con:
-        cierres = pd.read_sql_query(cc.SQL_CIERRES, con)
+        # Misma fuente que cargar_detalle_web: LOAN_TAPE.dbo.loantape_his_musv (sin OPENQUERY); cierre = f_reporte.
+        cierres = pd.read_sql_query("SELECT DISTINCT f_reporte FROM LOAN_TAPE.dbo.loantape_his_musv", con)
         cierres["f_reporte"] = pd.to_datetime(cierres["f_reporte"], errors="coerce")
-        cierres["rmaster_codigo"] = pd.to_numeric(cierres["rmaster_codigo"], errors="coerce")
-        cierres = cierres.dropna(subset=["rmaster_codigo", "f_reporte"]).sort_values("f_reporte")
+        cierres = cierres.dropna(subset=["f_reporte"]).sort_values("f_reporte")
         cierres = cierres[cierres["f_reporte"] < pd.Timestamp(ini)]
         if cierres.empty:
             return pd.DataFrame(columns=["credito"] + LT_COLUMNAS)
-        codigo = int(cierres.iloc[-1]["rmaster_codigo"])
-        sql = (f"SELECT * FROM OPENQUERY([loantape], 'SELECT comprobante, numero, {', '.join(LT_COLUMNAS)} "
-               f"FROM informix.loantape_his_musv WHERE rmaster_codigo = {codigo}')")
-        df = pd.read_sql_query(sql, con)
+        f_cierre = cierres.iloc[-1]["f_reporte"]
+        df = pd.read_sql_query(f"SELECT credito, {', '.join(LT_COLUMNAS)} "
+                               "FROM LOAN_TAPE.dbo.loantape_his_musv WHERE f_reporte = ?", con, params=[f_cierre.date()])
     if df.empty:
         return pd.DataFrame(columns=["credito"] + LT_COLUMNAS)
-    df.insert(0, "credito", df.pop("comprobante").astype(str).str.strip() + " " + df.pop("numero").astype(str).str.strip())
+    df["credito"] = df["credito"].astype(str).str.strip()
     for c in ("nombre_mod", "ubicacion", "dire_trabajo"):
         df[c] = df[c].astype("string").str.strip()
     df["fecha_renov"] = pd.to_datetime(df["fecha_renov"], errors="coerce")
