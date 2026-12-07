@@ -15,6 +15,9 @@ import { EXCLUIDOS_GESTION_USUARIOS } from '../lib/metas'
 // productividad cuenta a todos los usuarios que registraron gestiones en los créditos del filtro global.
 
 const PERIODOS = ['Acumulado del mes', 'Solo el día de seguimiento'] as const
+// Sábados: por defecto no cuentan (igual que Metas y cumplimiento). Fecha aaaa-mm-dd → sábado (día 6 en JavaScript).
+const DIAS = ['Sin sábado', 'Con sábado'] as const
+const esSabado = (iso: string) => new Date(`${iso}T12:00:00`).getDay() === 6
 const TOP = ['Todas', 'Solo cuentas Top', 'Sin cuentas Top'] as const
 const ORDEN_DIAS = ['0 a 3 días', '4 a 7 días', '8 a 15 días', 'Más de 15 días', 'Sin gestión en el mes'] as const
 const COLOR_PRIORIDAD: Record<string, string> = {
@@ -90,6 +93,7 @@ export default function GestionCobros() {
   const nombres = useNombres()
   const { fecha: corte, fechaBase, filtros, cargando } = useDatos()
   const [periodo, setPeriodo] = useState<Periodo>(PERIODOS[0])
+  const [filtroSabado, setFiltroSabado] = useState<(typeof DIAS)[number]>('Sin sábado')
   const [top, setTop] = useState<TopOpc>('Todas')
   const [departamento, setDepartamento] = useState('')
   const [tramo, setTramo] = useState('')
@@ -190,6 +194,7 @@ export default function GestionCobros() {
       const dia = g.fecha_actividad.slice(0, 10)
       // Solo gestiones del mes del corte: las promesas del mes anterior que siguen vigentes también vienen en la tabla.
       if (dia < corte.slice(0, 8) + '01' || dia > corte) return false
+      if (filtroSabado === 'Sin sábado' && esSabado(dia)) return false
       if (periodo === PERIODOS[1] && dia !== corte) return false
       const c = universo.get(g.credito)
       if (!c) return false
@@ -198,7 +203,7 @@ export default function GestionCobros() {
       if (top === 'Sin cuentas Top' && c.top) return false
       return true
     })
-  }, [gestiones, corte, periodo, top, universo, equipo])
+  }, [gestiones, corte, periodo, top, universo, equipo, filtroSabado])
 
   if (cargando) return <p className="vacio">Cargando…</p>
   if (error) return <div className="error-pantalla">No se pudo cargar la gestión: {error}</div>
@@ -316,6 +321,7 @@ export default function GestionCobros() {
       <div className="dc-tarjeta">
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-end', marginBottom: 8 }}>
           <Radios etiqueta="Periodo" opciones={[...PERIODOS]} valor={periodo} onChange={setPeriodo} />
+          <Radios etiqueta="Sábados" opciones={[...DIAS]} valor={filtroSabado} onChange={setFiltroSabado} />
           <SelectBox etiqueta="Cuentas Top" opciones={TOP.map((t) => ({ valor: t, etiqueta: t }))} valor={top} onChange={setTop} />
           <SelectBox etiqueta="Departamento" opciones={[{ valor: '', etiqueta: 'Todos' }, ...deptos.map((d) => ({ valor: d, etiqueta: d }))]} valor={departamento} onChange={setDepartamento} />
           <SelectBox etiqueta="Tramo" opciones={[{ valor: '', etiqueta: 'Todos' }, ...tramos.map((t) => ({ valor: t, etiqueta: t }))]} valor={tramo} onChange={setTramo} />

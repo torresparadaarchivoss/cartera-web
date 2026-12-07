@@ -16,6 +16,9 @@ import { kmTotal } from '../lib/kilometros'
 // supervisor y los comentarios libres aún no están en la base y se dejan pendientes.
 
 const PERIODOS = ['Acumulado del mes', 'Solo el día de seguimiento'] as const
+// Sábados: por defecto no cuentan (igual que Metas y cumplimiento). Fecha aaaa-mm-dd → sábado (día 6 en JavaScript).
+const DIAS = ['Sin sábado', 'Con sábado'] as const
+const esSabado = (iso: string) => new Date(`${iso}T12:00:00`).getDay() === 6
 const TOP = ['Todas', 'Solo cuentas Top', 'Sin cuentas Top'] as const
 const COLOR_MOV: Record<string, string> = { Mejora: '#63BE7B', Mantiene: '#A3A8BD', Desmejora: '#F8696B', 'Sin registro': '#FFD966' }
 const COLORES = ['#4B9D45', '#4B9D45', '#F5821F', '#e25c52', '#93BF02', '#93BF02', '#00A4E0']
@@ -47,6 +50,7 @@ export default function VisitasCampo() {
   const { perfil } = useAuth()
   const esAdmin = perfil?.es_admin === true
   const [periodo, setPeriodo] = useState<Periodo>(PERIODOS[0])
+  const [filtroSabado, setFiltroSabado] = useState<(typeof DIAS)[number]>('Sin sábado')
   const [visitadores, setVisitadores] = useState<string[]>([])
   const [top, setTop] = useState<TopOpc>('Todas')
   const [agrupacion, setAgrupacion] = useState<'Visitador' | 'Supervisor'>('Visitador')
@@ -128,6 +132,7 @@ export default function VisitasCampo() {
     if (!visitas || !corte || !cuentas) return []
     return visitas.filter((v) => {
       const dia = v.fecha_visita.slice(0, 10)
+      if (filtroSabado === 'Sin sábado' && esSabado(dia)) return false
       if (dia > corte) return false
       if (periodo === PERIODOS[1] && dia !== corte) return false
       if (!cuentaPorCredito.has(v.credito)) return false
@@ -138,7 +143,7 @@ export default function VisitasCampo() {
       if (top === 'Sin cuentas Top' && c?.top) return false
       return true
     })
-  }, [visitas, corte, cuentas, cuentaPorCredito, periodo, visitadores, top, buckets, carteraDia])
+  }, [visitas, corte, cuentas, cuentaPorCredito, periodo, visitadores, top, buckets, carteraDia, filtroSabado])
 
   const creditosVisitados = useMemo(() => new Set(visitasFiltradas.map((v) => v.credito)), [visitasFiltradas])
 
@@ -286,6 +291,7 @@ export default function VisitasCampo() {
       <div className="dc-tarjeta">
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-end', marginBottom: 8 }}>
           <Radios etiqueta="Periodo" opciones={[...PERIODOS]} valor={periodo} onChange={setPeriodo} />
+          <Radios etiqueta="Sábados" opciones={[...DIAS]} valor={filtroSabado} onChange={setFiltroSabado} />
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
           <MultiSelect etiqueta="Visitador" opciones={visitadoresOpc} valor={visitadores} onChange={setVisitadores} formato={(v) => nombreDe(nombres, v)} placeholder="Todos los visitadores" />
