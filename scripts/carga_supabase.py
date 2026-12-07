@@ -144,6 +144,23 @@ def desde_detalle(anio: int, mes: int) -> dt.date | None:
     return max(inicio, ultimo - dt.timedelta(days=1))
 
 
+def cargar_promesas_excluidas(promesas: pd.DataFrame) -> None:
+    """Reemplaza promesa_excluida (promesas de usuarios excluidos de gestión, del mes y del mes anterior vigentes)."""
+    import psycopg  # solo al escribir
+
+    url = os.environ.get("SUPABASE_DB_URL", "").strip()
+    if not url:
+        sys.exit("Falta la variable de entorno SUPABASE_DB_URL.")
+    cols = ["credito", "usuario", "fecha_actividad", "fecha_promesa", "monto_promesa", "estado_promesa"]
+    with psycopg.connect(url, autocommit=False) as con:
+        with con.cursor() as cur:
+            cur.execute("delete from public.promesa_excluida")
+            with cur.copy(f"copy public.promesa_excluida ({', '.join(cols)}) from stdin") as cp:
+                for fila in promesas[cols].itertuples(index=False):
+                    cp.write_row([valor_sql(v) for v in fila])
+        con.commit()
+
+
 def cargar_loantape_mora(mora: pd.DataFrame) -> None:
     """Reemplaza loantape_mora (status, días de mora y saldo del cierre). Sin datos personales."""
     import psycopg  # solo al escribir

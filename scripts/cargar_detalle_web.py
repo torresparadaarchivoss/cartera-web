@@ -102,8 +102,46 @@ def preparar_gestiones_detalle(g: pd.DataFrame) -> pd.DataFrame:
     return cd.preparar_gestion(g)
 
 
+def promesas_excluidas(ge: pd.DataFrame, pp: pd.DataFrame, inicio: dt.date) -> pd.DataFrame:
+    """Promesas de los usuarios excluidos de gestión (mismas reglas que services/data_store._promesas_excluidas):
+    del mes y del mes anterior vigentes. Van a promesa_excluida; no entran a gestion ni a los indicadores de gestión."""
+    cols = ["credito", "usuario", "fecha_actividad", "fecha_promesa", "monto_promesa", "estado_promesa"]
+    partes = []
+    for g, solo_vigentes in ((ge, False), (pp, True)):
+        if g is None or g.empty:
+            continue
+        x = g[g["usuario"].str.lower().isin(gc.USUARIOS_EXCLUIDOS_GESTION)].copy()
+        if x.empty:
+            continue
+        codigo = x["codigo_resultado"].astype("string").str.strip().str.upper()
+        x["promesa"] = x["promesa"].where(~codigo.isin(gc.CODIGOS_PROMESA_EXTRA).fillna(False), 1).astype(int)
+        x = x[x["promesa"] == 1]
+        if solo_vigentes:
+            x = x[x["fecha_actividad"].dt.date < inicio]
+        if x.empty:
+            continue
+        partes.append(pd.DataFrame({
+            "credito": x["credito"].astype(str).str.strip(),
+            "usuario": x["usuario"].str.lower(),
+            "fecha_actividad": x["fecha_actividad"].dt.date,
+            "fecha_promesa": pd.to_datetime(x["fecha_promesa"], errors="coerce").dt.date,
+            "monto_promesa": pd.to_numeric(x["monto_promesa"], errors="coerce").fillna(0.0),
+            "estado_promesa": (x["estado_promesa"].fillna("").astype(str).str.strip()
+                               if "estado_promesa" in x else ""),
+        }))
+    if not partes:
+        return pd.DataFrame(columns=cols)
+    return pd.concat(partes, ignore_index=True)[cols]
+
+
 def leer_gestiones_y_promesas(ini: dt.date, fin: dt.date, cartera: pd.DataFrame, inicio: dt.date):
     """Gestiones del mes y promesas del mes anterior vigentes (fecha de pago desde el día 1), ya preparadas."""
+    gestion, prev, _excluidas = leer_gestiones_promesas_y_excluidas(ini, fin, cartera, inicio)
+    return gestion, prev
+
+
+def leer_gestiones_promesas_y_excluidas(ini: dt.date, fin: dt.date, cartera: pd.DataFrame, inicio: dt.date):
+    """Igual que leer_gestiones_y_promesas, y además las promesas de usuarios excluidos (promesa_excluida)."""
     cat_raw = cc._leer_una_vez(SQL_CODIGOS_DETALLE)
     cat = cat_raw.assign(tipo_cartera=cat_raw["tipo_cartera"].fillna("").astype(str))
     for c in ("gestionada", "contacto", "rpc", "promesa"):
@@ -124,7 +162,8 @@ def leer_gestiones_y_promesas(ini: dt.date, fin: dt.date, cartera: pd.DataFrame,
     prev = preparar_gestiones_detalle(pp) if not pp.empty else pd.DataFrame(columns=cd.GESTION)
     if not prev.empty:
         prev = prev[(prev["promesa"] == 1) & (prev["fecha_actividad"].dt.date < inicio)]
-    return gestion, prev
+    excluidas = promesas_excluidas(ge, pp, inicio)
+    return gestion, prev, excluidas
 
 
 # ----------------------------------------------------------------------------- visitas
@@ -252,8 +291,9 @@ def main() -> None:
     print(f"Cartera: {len(cartera):,} filas.")
 
     print("Leyendo gestiones y promesas del mes anterior…")
-    gestion, prev = leer_gestiones_y_promesas(ini, fin, cartera, ini)
+    gestion, prev, excluidas = leer_gestiones_promesas_y_excluidas(ini, fin, cartera, ini)
     print(f"Promesas del mes anterior: {len(prev):,} filas.")
+    print(f"Promesas de usuarios excluidos (cuentan en promesado, no en gestión): {len(excluidas):,} filas.")
     print(f"Gestiones: {len(gestion):,} filas.")
 
     print("Leyendo visitas desde Master…")
@@ -280,6 +320,7 @@ def main() -> None:
     if desde is not None:
         print(f"Incremental desde {desde}.")
     cd.cargar_detalle(gestion, visita, cliente, ubicacion, (agentes, visitadores, supervisores), desde, prev, ini)
+    cd.cargar_promesas_excluidas(excluidas)
     print("Leyendo status y mora del loantape (sin datos personales)…")
     mora = leer_mora(ini)
     cd.cargar_loantape_mora(mora)
