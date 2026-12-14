@@ -173,9 +173,10 @@ def calcular(anio: int, mes: int) -> dict:
     prm, origen = cdat.parametros(periodo)
     cal = co.Calendario(frozenset(cdat.dias_no_habiles()), bool(prm["sabado_habil"]))
     visitadores = cdat.visitadores()
-    ep = co.episodios(datos, corte, visitadores)
-    ev = co.evaluar(ep, corte, prm, cal) if not ep.empty else pd.DataFrame()
     fpd = co.fpd_cosecha(datos, corte, prm)
+    cosecha = set(fpd.loc[fpd["fpd"], "credito"]) if not fpd.empty else set()  # FPD = marca 1PD de Riesgos
+    ep = co.episodios(datos, corte, visitadores, frozenset(cosecha))
+    ev = co.evaluar(ep, corte, prm, cal, cosecha) if not ep.empty else pd.DataFrame()
     print(f"Parámetros de {origen or 'defecto'} · episodios en alcance: {len(ev):,} · cosecha FPD: {len(fpd):,} filas")
     if not ev.empty:
         for seg, g in ev.groupby("segmento"):

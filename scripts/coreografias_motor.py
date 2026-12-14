@@ -115,7 +115,8 @@ def _d(x) -> date | None:
     return None if x is None or pd.isna(x) else pd.Timestamp(x).date()
 
 
-def episodios(datos, corte: pd.Timestamp, visitadores: set[str] | frozenset = frozenset()) -> pd.DataFrame:
+def episodios(datos, corte: pd.Timestamp, visitadores: set[str] | frozenset = frozenset(),
+              fpd: set | frozenset = frozenset()) -> pd.DataFrame:
     """Episodios que entran en mora en el mes hasta el corte, con sus hitos y atributos del día de entrada."""
     c = datos.cartera
     if c.empty:
@@ -253,7 +254,7 @@ def episodios(datos, corte: pd.Timestamp, visitadores: set[str] | frozenset = fr
         })
     ep = pd.DataFrame(filas)
     if not ep.empty:
-        ep = ep[ep["rodo"].eq(1)].reset_index(drop=True)
+        ep = ep[ep["rodo"].eq(1) | ep["credito"].isin(set(fpd))].reset_index(drop=True)  # FPD de Riesgos entran aunque estén en mora 1
     if ep.empty:
         return pd.DataFrame()
     ep["bucket_entrada"] = ep["bucket_inicio"]
@@ -279,7 +280,7 @@ def _brecha(ini: pd.Timestamp, fin: pd.Timestamp, dias: list) -> int:
     return int(max(0, max(tramos)))
 
 
-def segmentar(ep: pd.DataFrame, prm: dict) -> pd.Series:
+def segmentar(ep: pd.DataFrame, prm: dict, cosecha: set | None = None) -> pd.Series:
     if ep.empty:
         return pd.Series(dtype=object)
     renov, cuota = pd.to_datetime(ep["fecha_renov"]), pd.to_datetime(ep["primera_cuota"])
@@ -287,6 +288,8 @@ def segmentar(ep: pd.DataFrame, prm: dict) -> pd.Series:
     dias_renov = (ep["fecha_entrada"] - renov).dt.days
     fpd = (~ep["es_prorroga"] & cosecha_ok.fillna(False)
            & dias_renov.between(0, prm["dias_fpd_desde_renovacion"]).fillna(False))
+    if cosecha is not None:  # FPD = marca 1PD de Riesgos (misma cosecha)
+        fpd = fpd & ep["credito"].isin(cosecha)
     pro = ep["es_prorroga"] & (ep["bucket_entrada"] <= prm["bucket_max_prorroga"])
     pyme = ~ep["es_prorroga"] & ep["clase"].eq(PYMES) & (ep["bucket_entrada"] <= prm["bucket_max_pyme"])
     seg = pd.Series(np.select([fpd, pro, pyme], [FPD, PRORROGA, PYME], default=""), index=ep.index, dtype=object)
@@ -406,11 +409,11 @@ def _intensidad_fpd(gest_dias: dict, dia1: date, fprom: date | None, corte: date
     return CUMPLE
 
 
-def evaluar(ep: pd.DataFrame, corte: pd.Timestamp, prm: dict, cal: Calendario) -> pd.DataFrame:
+def evaluar(ep: pd.DataFrame, corte: pd.Timestamp, prm: dict, cal: Calendario, cosecha: set | None = None) -> pd.DataFrame:
     """Episodios en alcance (con segmento) y el estado de cada paso a la fecha de corte."""
     if ep.empty:
         return ep
-    ep = ep.assign(segmento=segmentar(ep, prm))
+    ep = ep.assign(segmento=segmentar(ep, prm, cosecha))
     ep = ep[ep["segmento"].notna()]
     ep = filtrar(ep)
     if ep.empty:
