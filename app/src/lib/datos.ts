@@ -700,6 +700,7 @@ export interface Proyeccion90 {
   saldoIniP90: number
   cuentasCierre90: number
   saldoCierre90: number
+  saldoCorte: number   // cartera total sin JUR del día de seguimiento (denominador del 90+ al cierre)
 }
 
 const LEGAL_WEB = 'Legal'
@@ -745,6 +746,16 @@ export async function proyeccion90(corte: string, f0: string, f: Filtros): Promi
       status: r.tipo_cartera === LEGAL_WEB ? 1 : 0 })
   }
 
+  // Denominador del 90+ al cierre: cartera total sin JUR del día de seguimiento, con los mismos filtros que el numerador.
+  const cartaCorte = await paginar<{ saldo: number; supervisor: string | null; tipo_credito: string | null; tipo_cartera: string | null }>((desde) =>
+    supabase.from('cobranza_diaria').select('saldo, supervisor, tipo_credito, tipo_cartera').eq('f_reporte', corte)
+      .order('credito').range(desde, desde + 999))
+  const saldoCorte = cartaCorte
+    .filter((r) => r.tipo_cartera !== LEGAL_WEB &&
+      (!f.supervisor.length || f.supervisor.includes(r.supervisor ?? '')) &&
+      (!f.tipo_credito.length || f.tipo_credito.includes(r.tipo_credito ?? '')))
+    .reduce((a, r) => a + (Number(r.saldo) || 0), 0)
+
   let saldoIni = 0, cuentasIniP90 = 0, saldoIniP90 = 0, cuentasCierre90 = 0, saldoCierre90 = 0
   const vistos = new Set<string>()
   for (const r of enUniverso) {
@@ -762,5 +773,5 @@ export async function proyeccion90(corte: string, f0: string, f: Filtros): Promi
       saldoCierre90 += x.saldo
     }
   }
-  return { transcurridos, faltantes, cuentasIni: vistos.size, saldoIni, cuentasIniP90, saldoIniP90, cuentasCierre90, saldoCierre90 }
+  return { transcurridos, faltantes, cuentasIni: vistos.size, saldoIni, cuentasIniP90, saldoIniP90, cuentasCierre90, saldoCierre90, saldoCorte }
 }

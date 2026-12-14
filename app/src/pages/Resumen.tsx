@@ -122,7 +122,7 @@ export default function Resumen() {
           valor={proy && proy.saldoIni ? pct(proy.saldoIniP90 / proy.saldoIni) : '—'}
           detalle={proy ? `saldo ${dinero(proy.saldoIniP90)} · ${entero(proy.cuentasIniP90)} cuentas` : undefined} />
         <Kpi etiqueta="Índice de mora 90+ proyectado al cierre"
-          valor={proy && proy.saldoIni ? pct(proy.saldoCierre90 / proy.saldoIni) : '—'}
+          valor={proy && proy.saldoCorte ? pct(proy.saldoCierre90 / proy.saldoCorte) : '—'}
           detalle={proy ? `saldo ${dinero(proy.saldoCierre90)} · ${entero(proy.cuentasCierre90)} cuentas · ${entero(proy.faltantes)} días faltantes` : undefined} />
       </FilaKpi>
 
