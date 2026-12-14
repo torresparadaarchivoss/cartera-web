@@ -48,6 +48,7 @@ PASOS = {"paso_gestion_d1": "Gestión Call Center día 1", "paso_acuerdo_d1": "A
 RECUPERADO, CANCELADO, SALIO, ABIERTO = "Recuperado", "Cancelado", "Salió de cartera", "Abierto"
 VENCIDO = "Vencido sin recuperar"
 ACCION_URGENTE, ACCION_VISITAR, ACCION_LLAMAR, ACCION_SIN = "Urgente", "Visitar hoy", "Llamar hoy", "Sin acción hoy"
+ACCION_CERRADA = "Recuperada"
 INTENSIDAD_FPD = 2.0
 
 
@@ -371,6 +372,8 @@ def pasos(r: dict, corte: date, prm: dict, cal: Calendario) -> dict:
         accion = ACCION_VISITAR
     elif estado == ABIERTO and alerta:
         accion = ACCION_LLAMAR
+    elif estado != ABIERTO:
+        accion = ACCION_CERRADA   # recuperado, cancelado o salió de cartera: ya no está en mora
     else:
         accion = ACCION_SIN
     return {"dia1": dia1, "limite_visita": limite, "estado": estado, "accion": accion,

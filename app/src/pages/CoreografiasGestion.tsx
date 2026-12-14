@@ -27,7 +27,7 @@ function semanaDe(iso: string): string {
 }
 
 // Orden de prioridad de seguimiento: primero lo urgente.
-const ORDEN_ACCION: Record<string, number> = { Urgente: 0, 'Visitar hoy': 1, 'Llamar hoy': 2, 'Sin acción hoy': 3 }
+const ORDEN_ACCION: Record<string, number> = { Urgente: 0, 'Visitar hoy': 1, 'Llamar hoy': 2, 'Sin acción hoy': 3, Recuperada: 4 }
 
 const CLAVE_DESGLOSE: Record<Desglose, (x: CoreoEpisodio) => string> = {
   Segmento: (x) => x.segmento ?? '',
@@ -220,7 +220,7 @@ export default function CoreografiasGestion() {
         <table className="dc-tabla">
           <thead><tr><th>Acción</th><th>Episodios</th><th>Saldo de entrada</th></tr></thead>
           <tbody>
-            {['Urgente', 'Visitar hoy', 'Llamar hoy', 'Sin acción hoy'].map((acc) => {
+            {['Urgente', 'Visitar hoy', 'Llamar hoy', 'Sin acción hoy', 'Recuperada'].map((acc) => {
               const xs = filtrados.filter((x) => x.accion === acc)
               return (
                 <tr key={acc}>
@@ -230,7 +230,7 @@ export default function CoreografiasGestion() {
             })}
           </tbody>
         </table>
-        <div className="dc-nota-tip"><Ayuda texto="Urgente: vencida sin recuperar. Visitar hoy y Llamar hoy: abierta dentro del plazo. Sin acción hoy: abierta sin alerta." /></div>
+        <div className="dc-nota-tip"><Ayuda texto="Urgente: vencida sin recuperar. Visitar hoy y Llamar hoy: abierta dentro del plazo. Sin acción hoy: abierta sin alerta. Recuperada: la cuenta ya no está en mora." /></div>
       </div>
 
       <Tabla titulo={`Cumplimiento por ${desglose.toLowerCase()}`} etiquetaFila={desglose}
