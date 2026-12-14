@@ -6,7 +6,7 @@ import { dinero, entero, fecha, pct } from '../lib/formato'
 import { FilaKpi, Grafico, Kpi, Nota, Titulo, Ayuda } from './Bloques'
 import { MultiSelect } from './Selectores'
 import { nombreDe, useNombres } from '../lib/nombres'
-import { estiloCumpl, PUNTO_SEM, UMBRAL_AMARILLO, UMBRAL_VERDE } from '../lib/prorrateo'
+import { estiloCumpl, UMBRAL_AMARILLO, UMBRAL_VERDE } from '../lib/prorrateo'
 import {
   ORDEN_CANAL, SIN_ASIGNAR, SIN_CANAL, tablaAgente, tablaCanal,
   type FilaAgente, type FilaLegal,
@@ -169,15 +169,13 @@ function TablaLegal({ filas, total }: { filas: FilaLegal[]; total: FilaLegal }) 
 
 function TablaAgente({ mes, filas, total }: { mes: string; filas: FilaAgente[]; total: FilaAgente }) {
   const nombres = useNombres()
-  const punto = (s: FilaAgente['semaforo']) => (s ? <span style={{ color: PUNTO_SEM[s], fontSize: '1.15em' }}>●</span> : '')
   const fila = (f: FilaAgente, clase?: string) => (
     <tr key={f.agente} className={clase}>
       <td>{f.agente === 'Total' ? f.agente : nombreDe(nombres, f.agente)}</td>
       <td>{f.canal}</td>
       <td>{dinero(f.meta, 2)}</td>
       <td>{dinero(f.recuperado, 2)}</td>
-      <td style={{ textAlign: 'center' }}>{punto(f.semaforo)}</td>
-      <td>{pct(f.alcance)}</td>
+      <td style={estiloCumpl(f.alcance)}>{pct(f.alcance)}</td>
       <td>{dinero(f.faltante, 2)}</td>
       <td>{f.vigentes ? dinero(f.vigentes, 2) : '—'}</td>
     </tr>
@@ -186,7 +184,7 @@ function TablaAgente({ mes, filas, total }: { mes: string; filas: FilaAgente[]; 
     <table className="dc-tabla">
       <thead>
         <tr>
-          <th>Agente</th><th>Canal</th><th>Meta</th><th>Recuperado {mes}</th><th>Estado</th><th>% Alcance</th>
+          <th>Agente</th><th>Canal</th><th>Meta</th><th>Recuperado {mes}</th><th>% Alcance</th>
           <th>Faltante para meta</th><th>Monto promesas vigentes</th>
         </tr>
       </thead>
