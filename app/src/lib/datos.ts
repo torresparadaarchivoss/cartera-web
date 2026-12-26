@@ -506,28 +506,8 @@ export async function ubicacionesDe(creditos: string[]): Promise<UbicacionDetall
       latitud: v.latitud as number, longitud: v.longitud as number }))
 }
 
-// Visitas del mes completas (el listado de la base pasa de 1,000 filas: se pagina).
-async function todasLasFilas<T>(tabla: string, columnas: string, orden: string, desempate: string | string[] = 'id',
-  igual?: { columna: string; valor: string }): Promise<T[]> {
-  const claves = [orden, ...(Array.isArray(desempate) ? desempate : [desempate])]
-  const clave = igual ? `${tabla}:${columnas}:${igual.columna}=${igual.valor}` : `tabla:${tabla}:${columnas}`
-  return memo(clave, () => paginar<T>((desde) => {
-    let consulta = supabase.from(tabla).select(columnas)
-    if (igual) consulta = consulta.eq(igual.columna, igual.valor)
-    for (const c of claves) consulta = consulta.order(c, { ascending: true })
-    return consulta.range(desde, desde + 999) as unknown as Pagina<T>
-  }))
-}
 
-export function visitasMes(): Promise<VisitaDetalle[]> {
-  return todasLasFilas<VisitaDetalle>('visita',
-    'credito, fecha_visita, visitador, accion, resultado, causa_no_pago, parentesco, num_fotos, kilometros, cod_resultado', 'fecha_visita')
-}
 
-export function ubicacionesMes(): Promise<UbicacionDetalle[]> {
-  return todasLasFilas<UbicacionDetalle>('visita_ubicacion',
-    'credito, fecha_visita, visitador, resultado, latitud, longitud', 'fecha_visita')
-}
 
 export interface GestionMes {
   credito: string
@@ -542,11 +522,6 @@ export interface GestionMes {
   gestionada: number
 }
 
-export function gestionesMes(): Promise<GestionMes[]> {
-  return todasLasFilas<GestionMes>('gestion',
-    // Orden por id (clave primaria, indexada): ordenar por fecha_actividad en cada página tardaba más que el límite.
-    'credito, fecha_actividad, usuario, contacto, rpc, promesa, monto_promesa, prp, promesa_catalogo, gestionada', 'id')
-}
 
 // Gestión de cobros (modules/gestiones.construir del Streamlit), calculada en Supabase sobre los marts
 // mart_gestion_cobros_dia y mart_pagos_gestor_dia: la web ya no baja gestiones ni pagos por crédito.
@@ -743,18 +718,7 @@ export async function fichaCredito(credito: string): Promise<{
   return { historia: [], gestiones, pagos: [], visitas }
 }
 
-export function pagosMes(): Promise<{ credito: string; fecha: string; pago: number; gestor: string | null }[]> {
-  return todasLasFilas('pago', 'credito, fecha, pago, gestor', 'fecha')
-}
 
-export function carteraDeCreditos(creditos: string[]): Promise<{
-  credito: string; f_reporte: string; saldo: number; saldo_vencido: number | null; valor_cuota: number | null
-  due_inicio_mes: number | null; bucket_inicial: number | null; tipo_cartera: string; tipo_legal: string
-  bucket_actual: number | null; supervisor: string
-}[]> {
-  return porLotes(creditos, 'cobranza_diaria',
-    'credito, f_reporte, saldo, saldo_vencido, valor_cuota, due_inicio_mes, bucket_inicial, tipo_cartera, tipo_legal, bucket_actual, supervisor', 'f_reporte')
-}
 
 // Coreografías de gestión (calculadas en la carga con el motor del Streamlit: scripts/cargar_coreografias.py).
 export interface CoreoEpisodio {
@@ -804,26 +768,9 @@ export interface CoreoFpdFila {
   gestor: string | null
 }
 
-const COLUMNAS_EPISODIO = 'credito, fecha_entrada, segmento, clase, gestor, supervisor, tipo_credito, tipo_legal, nombre_mod, bucket_entrada, saldo_entrada, semana, dia1, estado, coreografia, paso_gestion_d1, paso_acuerdo_d1, paso_visita, paso_combinado, paso_promesa_pago, paso_fallido, dias_desde_fallo, dias_sin_gestion_max, dias_promesa_pago, gestiones_cc, gestiones_campo, alerta_sin_gestion, recup_plazo, fuera_alcance, accion'
 
-// Solo el periodo pedido (AAAA-MM): un mes sin episodios no muestra los del mes anterior.
-export function coreoEpisodios(periodo: string): Promise<CoreoEpisodio[]> {
-  // Sin id: la clave de desempate es (credito, fecha_entrada), que identifica cada episodio.
-  return todasLasFilas<CoreoEpisodio>('coreo_episodio', COLUMNAS_EPISODIO, 'fecha_entrada', ['credito'],
-    { columna: 'periodo', valor: periodo })
-}
 
-export function coreoFpd(periodo: string): Promise<CoreoFpdFila[]> {
-  return todasLasFilas<CoreoFpdFila>('coreo_fpd',
-    'credito, primera_cuota, fecha_renov, saldopagare, nombre_mod, fecha_evaluacion, vence_corte, fpd, clase, supervisor, gestor',
-    'credito', ['fecha_evaluacion'], { columna: 'periodo', valor: periodo })
-}
 
-export async function coreoConfig(periodo: string): Promise<Record<string, number>> {
-  const res = await supabase.from('coreo_config').select('clave, valor').eq('periodo', periodo)
-  if (res.error) throw new Error(res.error.message)
-  return Object.fromEntries(((res.data ?? []) as { clave: string; valor: number }[]).map((x) => [x.clave, Number(x.valor)]))
-}
 
 // Última carga que terminó bien (la programada escribe en carga_estado; si falla, queda la del último run bueno).
 export async function ultimaCarga(): Promise<string | null> {
