@@ -146,7 +146,8 @@ export interface Bucket0Desmejora {
 }
 
 export async function bucket0Desmejora(fecha: string, f: Filtros): Promise<Bucket0Desmejora> {
-  return lanzar(await supabase.rpc('cartera_bucket0_desmejora', { p_fecha: fecha, ...args(f) }))
+  // Del Streamlit (resumen._bucket0): las gestiones de excluidos cuentan. Respaldo: cartera_bucket0_desmejora.
+  return lanzar(await supabase.rpc('mart_bucket0_desmejora', { p_fecha: fecha, ...args(f) }))
 }
 
 export interface PromesasEstado {
@@ -228,7 +229,9 @@ export async function cohorte(fecha: string, f: Filtros): Promise<Cohorte> {
 }
 
 export async function flujoMes(fecha: string, f: Filtros): Promise<FlujoMes> {
-  return lanzar(await supabase.rpc('cartera_gestion_mes', { p_fecha: fecha, ...args(f) }))
+  // Calculado con el código del Streamlit (plataforma/datos/marts_streamlit.py): paridad 660/660 con la página Resumen.
+  // Alinea «con promesa» con el Streamlit (suma las promesas de usuarios excluidos). Respaldo: cartera_gestion_mes.
+  return lanzar(await supabase.rpc('mart_gestion_mes', { p_fecha: fecha, ...args(f) }))
 }
 
 export async function serie(dim: Dimension, f: Filtros): Promise<PuntoSerie[]> {
