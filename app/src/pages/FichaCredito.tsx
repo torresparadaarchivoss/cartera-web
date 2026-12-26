@@ -2,14 +2,15 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../lib/auth'
 import { useDatos } from '../lib/contexto'
 import * as datos from '../lib/datos'
-import type { ClienteDetalle, CuentaListado, GestionDetalle, HistorialCartera, PagoCredito, VisitaDetalle } from '../lib/datos'
+import type { ClienteDetalle, CuentaListado, GestionDetalle, PagoCredito, VisitaDetalle } from '../lib/datos'
 import { dinero, entero, fecha } from '../lib/formato'
 import { FilaKpi, Kpi, Nota, Plot, Titulo } from '../components/Bloques'
 import * as adm from '../lib/administracion'
 import type { Data, Layout } from 'plotly.js'
 
-// Ficha de crédito (modules/ficha_credito.py). Pendiente: línea de tiempo gráfica, la referencia de mora del cierre
-// del loantape (se usa el bucket inicial de la cuenta) y los comentarios libres de visita (no están en la base).
+// Ficha de crédito (modules/ficha_credito.py), solo para las cuentas del día: las cifras del mes salen del listado
+// (mart_cuentas_dia) y el detalle de gestiones y visitas es del último día (resultados por crédito solo del día).
+// El historial diario de saldo y mora por crédito ya no se publica.
 
 interface Evento {
   fecha: string
@@ -70,8 +71,12 @@ export default function FichaCredito() {
   useEffect(() => {
     if (!corte || !filtros) return
     let vigente = true
-    datos.cuentasListado(corte, 'cohorte', filtros)
-      .then((c) => vigente && setCuentas(c))
+    Promise.all([datos.cuentasListado(corte, 'activa', filtros), datos.cuentasListado(corte, 'cohorte', filtros)])
+      .then(([a, b]) => {
+        if (!vigente) return
+        const vistos = new Set(a.map((c) => c.credito))
+        setCuentas([...a, ...b.filter((c) => !vistos.has(c.credito))])
+      })
       .catch((e: Error) => vigente && setError(e.message))
     return () => {
       vigente = false
@@ -106,25 +111,14 @@ export default function FichaCredito() {
   }
 
   const ficha0 = cargando ? null : ficha
-  const hist: HistorialCartera[] = ficha0?.historia ?? []
-  const ult = hist.length ? hist[hist.length - 1] : null
-  const pri = hist.length ? hist[0] : null
-  const pagado = (ficha0?.pagos ?? []).reduce((a, x) => a + x.pago, 0)
   const agentes = new Map((usuarios ?? []).map((u) => [u.usuario_norm.toLowerCase(), u.nombre_mostrado || u.usuario_norm] as const))
   const ev = ficha0 ? eventos(ficha0.gestiones, ficha0.pagos, ficha0.visitas, agentes) : []
   const nombreAgente = (u: string) => agentes.get(u.trim().toLowerCase()) ?? u
 
-  const grafico: Data[] = hist.length ? [
-    { type: 'scatter', mode: 'lines+markers', name: 'Saldo', x: hist.map((h) => h.f_reporte), y: hist.map((h) => h.saldo),
-      line: { color: '#4B9D45', width: 2 }, marker: { size: 4 } },
-    { type: 'scatter', mode: 'lines+markers', name: 'Días de mora', x: hist.map((h) => h.f_reporte), y: hist.map((h) => h.dias_mora),
-      yaxis: 'y2', line: { color: '#e25c52', width: 2, dash: 'dot' }, marker: { size: 4 } },
-  ] as unknown as Data[] : []
-
   return (
     <>
       <h1 style={{ marginBottom: 6 }}>Ficha de crédito</h1>
-      <p className="dc-desc">Toda la actividad de un crédito en el mes: saldo, mora, gestiones, promesas, pagos y visitas.</p>
+      <p className="dc-desc">Cuentas del día: saldo, mora y acumulados del mes del crédito, con sus gestiones y visitas del último día.</p>
 
       <div className="dc-tarjeta">
         <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
@@ -143,39 +137,27 @@ export default function FichaCredito() {
       {error && <div className="error-pantalla">No se pudo cargar la ficha: {error}</div>}
       {!credito && <Nota texto="Elige un crédito para ver su ficha." />}
       {credito && !ficha && !error && <p className="vacio">Cargando la ficha…</p>}
-      {credito && ficha && hist.length === 0 && (
-        <Nota tipo="alerta" texto={`El crédito ${credito} no tiene registros de cartera en el mes.`} />
+      {credito && ficha && !cuenta && (
+        <Nota tipo="alerta" texto={`El crédito ${credito} no está en las cuentas del día con los filtros elegidos. La ficha solo se publica para las cuentas del día.`} />
       )}
 
-      {ficha && ult && pri && (
+      {ficha && cuenta && (
         <>
-          <Nota texto={`Crédito ${credito} · supervisor ${ult.supervisor || '—'} · gestor ${ult.gestor || '—'} · tipo ${ult.tipo_credito || '—'} · tipo legal ${ult.tipo_legal || '—'}. ${cuenta ? 'Forma parte de la cohorte o de la cartera activa.' : 'No está en la cohorte ni en la cartera activa del corte.'}`} />
+          <Nota texto={`Crédito ${credito} · supervisor ${cuenta.supervisor || '—'} · gestor ${cuenta.gestor || '—'} · tipo ${cuenta.tipo_credito || '—'} · tipo legal ${cuenta.tipo_legal || '—'} · prioridad ${cuenta.prioridad || '—'}.`} />
 
           <FilaKpi>
-            <Kpi etiqueta={`Saldo al ${fecha(pri.f_reporte)}`} valor={dinero(pri.saldo, 2)} detalle="primer día del mes" />
-            <Kpi etiqueta={`Saldo al ${fecha(ult.f_reporte)}`} valor={dinero(ult.saldo, 2)} detalle="saldo del día" tono="info" />
-            <Kpi etiqueta="Mora de referencia" valor={ult.dias_mora_inicial === null ? (cuenta ? cuenta.origen : '—') : `${entero(ult.dias_mora_inicial)} días`}
-              detalle={cuenta ? `bucket inicial ${cuenta.origen}` : 'cierre de loantape'} />
-            <Kpi etiqueta="Mora hoy" valor={ult.dias_mora === null ? '—' : `${entero(ult.dias_mora)} días`}
-              detalle={ult.bucket_actual === null ? '—' : `bucket ${ult.bucket_actual}`} />
-            <Kpi etiqueta="Evolución" valor={cuenta ? cuenta.movimiento : '—'} tono={cuenta?.movimiento === 'Mejora' ? 'bueno' : cuenta?.movimiento === 'Desmejora' ? 'malo' : 'neutro'} />
-            <Kpi etiqueta="Gestiones del mes" valor={entero(ficha.gestiones.length)} detalle={`${entero(ficha.visitas.length)} visitas`} />
-            <Kpi etiqueta="Pagado en el mes" valor={dinero(pagado, 2)} detalle={`${entero(ficha.pagos.length)} pagos`} tono={pagado ? 'bueno' : 'neutro'} />
+            <Kpi etiqueta="Saldo del día 1" valor={dinero(cuenta.saldo_congelado, 2)} detalle="saldo congelado de la cohorte" />
+            <Kpi etiqueta={`Saldo al ${fecha(corte ?? '')}`} valor={dinero(cuenta.saldo_dia, 2)} detalle="saldo del día" tono="info" />
+            <Kpi etiqueta="Bucket inicial" valor={cuenta.origen} detalle={`hoy: ${cuenta.destino}`} />
+            <Kpi etiqueta="Mora hoy" valor={cuenta.dias_mora === null ? '—' : `${entero(cuenta.dias_mora)} días`} detalle={cuenta.estado_cobranza || ''} />
+            <Kpi etiqueta="Evolución" valor={cuenta.movimiento} tono={cuenta.movimiento === 'Mejora' ? 'bueno' : cuenta.movimiento === 'Desmejora' ? 'malo' : 'neutro'} />
+            <Kpi etiqueta="Gestiones del mes" valor={entero(cuenta.gestiones_mes)} detalle={`${entero(cuenta.visitas_mes)} visitas · ${entero(cuenta.promesa_mes)} promesas`} />
+            <Kpi etiqueta="Pagado en el mes" valor={dinero(cuenta.monto_pagado, 2)} detalle={`prometido ${dinero(cuenta.monto_prometido, 2)}`} tono={cuenta.monto_pagado ? 'bueno' : 'neutro'} />
           </FilaKpi>
-
-          <div className="dc-tarjeta">
-            <Titulo texto="Saldo y días de mora en el mes" />
-            <Plot data={grafico} layout={{
-              height: 320, hovermode: 'x unified', paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff',
-              margin: { l: 64, r: 56, t: 16, b: 40 }, legend: { orientation: 'h', y: -0.2 },
-              yaxis: { tickformat: ',.0f', rangemode: 'tozero', title: { text: 'saldo' } },
-              yaxis2: { overlaying: 'y', side: 'right', showgrid: false, title: { text: 'días' } },
-            } as unknown as Partial<Layout>} config={{ displayModeBar: false, responsive: true }} style={{ width: '100%' }} useResizeHandler />
-          </div>
 
           {ev.length > 0 && (
             <div className="dc-tarjeta">
-              <Titulo texto="Línea de tiempo de la actividad" />
+              <Titulo texto="Línea de tiempo del último día" />
               <Plot data={Object.keys(EVENTOS).filter((t) => ev.some((e) => e.tipo === t)).map((t) => ({
                 type: 'scatter', mode: 'markers', name: t, x: ev.filter((e) => e.tipo === t).map((e) => e.fecha),
                 y: ev.filter((e) => e.tipo === t).map(() => t), text: ev.filter((e) => e.tipo === t).map((e) => e.detalle),
@@ -189,7 +171,7 @@ export default function FichaCredito() {
           )}
 
           <div className="dc-tarjeta">
-            <Titulo texto={`Gestiones del crédito (${entero(ficha0?.gestiones.length ?? 0)})`} />
+            <Titulo texto={`Gestiones del último día (${entero(ficha0?.gestiones.length ?? 0)})`} />
             <div>
               <table className="dc-tabla">
                 <thead><tr><th>Fecha</th><th>Agente</th><th>Acción</th><th>Resultado</th><th>Tipo</th><th>Monto prometido</th><th>Fecha de promesa</th></tr></thead>
@@ -211,7 +193,7 @@ export default function FichaCredito() {
           </div>
 
           <div className="dc-tarjeta">
-            <Titulo texto={`Visitas del crédito (${entero(ficha0?.visitas.length ?? 0)})`} />
+            <Titulo texto={`Visitas del último día (${entero(ficha0?.visitas.length ?? 0)})`} />
             <div>
               <table className="dc-tabla">
                 <thead><tr><th>Fecha</th><th>Visitador</th><th>Acción</th><th>Resultado</th><th>Causa de no pago</th><th>Fotos</th><th>Km</th></tr></thead>
@@ -233,8 +215,8 @@ export default function FichaCredito() {
           </div>
 
           <div className="dc-tarjeta">
-            <Titulo texto={`Actividad del crédito (${entero(ev.length)} eventos)`} />
-            {ev.length === 0 ? <Nota tipo="alerta" texto="Sin gestiones, pagos ni visitas registradas en el mes." /> : (
+            <Titulo texto={`Actividad del último día (${entero(ev.length)} eventos)`} />
+            {ev.length === 0 ? <Nota tipo="info" texto="Sin gestiones ni visitas del crédito en el último día." /> : (
               <div>
                 <table className="dc-tabla">
                   <thead><tr><th>Fecha</th><th>Tipo</th><th>Detalle</th></tr></thead>
@@ -244,21 +226,6 @@ export default function FichaCredito() {
                 </table>
               </div>
             )}
-          </div>
-
-          <div className="dc-tarjeta">
-            <Titulo texto="Saldo y mora por día" />
-            <div>
-              <table className="dc-tabla">
-                <thead><tr><th>Fecha</th><th>Saldo</th><th>Días de mora</th><th>Bucket</th></tr></thead>
-                <tbody>
-                  {hist.slice().reverse().map((h) => (
-                    <tr key={h.f_reporte}><td>{fecha(h.f_reporte)}</td><td>{dinero(h.saldo, 2)}</td>
-                      <td>{h.dias_mora === null ? '—' : entero(h.dias_mora)}</td><td>{h.bucket_actual ?? '—'}</td></tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
           </div>
 
           {esAdmin && (

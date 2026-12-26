@@ -9,7 +9,7 @@ import { FilaKpi, Kpi, Nota, Plot, Tabla, Titulo, Ayuda } from '../components/Bl
 import { MultiSelect, Radios, SelectBox } from '../components/Selectores'
 import { useAuth } from '../lib/auth'
 import { descargarExcel, type Hoja } from '../lib/exportar'
-import { RUTAS, tipoRuta } from '../lib/rutas'
+import { RUTAS } from '../lib/rutas'
 import { nombreDe, useNombres } from '../lib/nombres'
 import type { Data } from 'plotly.js'
 
@@ -157,10 +157,10 @@ export default function CuentasGestionar() {
     }
   }, [corte])
 
-  const clientePorCredito = useMemo(() => new Map(clientes.map((c) => [c.credito, c] as const)), [clientes])
   const rutasDe = (credito: string) => {
-    const c = clientePorCredito.get(credito)
-    return { dom: tipoRuta(c?.ubicacion), trab: tipoRuta(c?.dire_trabajo) }
+    // Tipo de ruta calculado en el Streamlit (mart_clase_dia): no hace falta leer la dirección del cliente.
+    const c = clases.get(credito)
+    return { dom: c?.ruta_domicilio ?? 'Sin dato', trab: c?.ruta_trabajo ?? 'Sin dato' }
   }
 
   // Todos los filtros excepto la estrategia: el resumen de Cuentas Top se calcula sobre este conjunto.
@@ -179,7 +179,7 @@ export default function CuentasGestionar() {
     if (minSinGestion) x = x.filter((c) => c.dias_sin_gestion === null || c.dias_sin_gestion >= minSinGestion)
     if (buscar.trim()) x = x.filter((c) => c.credito.toLowerCase().includes(buscar.trim().toLowerCase()))
     return x
-  }, [base, movs, segs, clases, bIni, bAct, prios, estados, visita, minSinGestion, buscar, esAdmin, rutaDom, rutaTrab, clientePorCredito])
+  }, [base, movs, segs, clases, bIni, bAct, prios, estados, visita, minSinGestion, buscar, esAdmin, rutaDom, rutaTrab, clases])
 
   const lista = useMemo(
     () => (estrategia === 'Cuentas Top' ? prefiltro.filter((c) => c.top) : prefiltro),

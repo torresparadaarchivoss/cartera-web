@@ -404,11 +404,14 @@ export interface ClaseCredito {
   clase: string
   es_prorroga: boolean
   nuevo_mes: boolean
+  ruta_domicilio: string
+  ruta_trabajo: string
 }
 
-// Modalidad (nombre_mod), clase de crédito (PYMES / Asalariado / No Asalariado) y Prórroga por crédito: sin datos del cliente.
-export async function clasesCuentas(fecha: string): Promise<ClaseCredito[]> {
-  return rpcTodas<ClaseCredito>('clase_cuentas', { p_fecha: fecha }, 'credito')
+// Modalidad (nombre_mod), clase de crédito (PYMES / Asalariado / No Asalariado), Prórroga, crédito nuevo y tipo de ruta
+// por crédito de las cuentas del último día (mart_clase_dia, reglas del Streamlit): sin datos del cliente.
+export async function clasesCuentas(_fecha: string): Promise<ClaseCredito[]> {
+  return rpcTodas<ClaseCredito>('mart_clase_cuentas', {}, 'credito')
 }
 
 export interface GestionDetalle {
@@ -451,14 +454,22 @@ async function porLotes<T>(creditos: string[], tabla: string, columnas: string, 
   return partes.flat()
 }
 
-export function gestionesDe(creditos: string[]): Promise<GestionDetalle[]> {
-  return porLotes<GestionDetalle>(creditos, 'gestion',
-    'credito, fecha_actividad, usuario, accion, resultado, contacto, rpc, promesa, monto_promesa, fecha_promesa, estado_promesa', 'fecha_actividad')
+// Detalle de gestiones y visitas por crédito: solo del último día (mart_gestiones_ultimo_dia, mart_visitas_ultimo_dia).
+// El resto del mes se publica agregado, sin número de crédito.
+export async function gestionesDe(creditos: string[]): Promise<GestionDetalle[]> {
+  const ids = new Set(creditos)
+  const filas = await rpcTodas<GestionDetalle>('mart_gestiones_detalle', {}, 'fecha_actividad')
+  return filas.filter((g) => ids.has(g.credito)).map((g) => ({ ...g, monto_promesa: Number(g.monto_promesa) }))
+    .sort((a, b) => b.fecha_actividad.localeCompare(a.fecha_actividad))
 }
 
-export function visitasDe(creditos: string[]): Promise<VisitaDetalle[]> {
-  return porLotes<VisitaDetalle>(creditos, 'visita',
-    'credito, fecha_visita, visitador, accion, resultado, causa_no_pago, parentesco, num_fotos, kilometros', 'fecha_visita')
+export async function visitasDe(creditos: string[]): Promise<VisitaDetalle[]> {
+  const ids = new Set(creditos)
+  return (await visitasDelDia()).filter((v) => ids.has(v.credito)).map((v) => ({
+    credito: v.credito, fecha_visita: v.fecha_visita, visitador: v.visitador, accion: v.accion, resultado: v.resultado,
+    causa_no_pago: v.causa_no_pago, parentesco: v.parentesco, num_fotos: v.num_fotos,
+    kilometros: v.kilometros === null ? null : Number(v.kilometros),
+  }))
 }
 
 // Datos personales (solo administradores generales: RLS es_super_admin en la base).
@@ -488,9 +499,11 @@ export function clientesDe(creditos: string[]): Promise<ClienteDetalle[]> {
     'credito, nombre_deudor, edad, genero, salario, profesion, ubicacion, dire_trabajo, ciudad', 'credito', 'credito')
 }
 
-export function ubicacionesDe(creditos: string[]): Promise<UbicacionDetalle[]> {
-  return porLotes<UbicacionDetalle>(creditos, 'visita_ubicacion',
-    'credito, fecha_visita, visitador, resultado, latitud, longitud', 'fecha_visita')
+export async function ubicacionesDe(creditos: string[]): Promise<UbicacionDetalle[]> {
+  const ids = new Set(creditos)
+  return (await visitasDelDia()).filter((v) => ids.has(v.credito) && v.latitud !== null && v.longitud !== null)
+    .map((v) => ({ credito: v.credito, fecha_visita: v.fecha_visita, visitador: v.visitador, resultado: v.resultado,
+      latitud: v.latitud as number, longitud: v.longitud as number }))
 }
 
 // Visitas del mes completas (el listado de la base pasa de 1,000 filas: se pagina).
@@ -721,25 +734,13 @@ export interface PagoCredito {
   canal: string
 }
 
+// Ficha de un crédito del día: gestiones y visitas del último día (los pagos y la historia diaria por crédito ya no se
+// publican; los acumulados del mes vienen en el listado de cuentas).
 export async function fichaCredito(credito: string): Promise<{
   historia: HistorialCartera[]; gestiones: GestionDetalle[]; pagos: PagoCredito[]; visitas: VisitaDetalle[]
 }> {
-  const [h, g, p, v] = await Promise.all([
-    supabase.from('cobranza_diaria').select('f_reporte, saldo, dias_mora, bucket_actual, dias_mora_inicial, gestor, supervisor, tipo_credito, tipo_legal')
-      .eq('credito', credito).order('f_reporte', { ascending: true }),
-    supabase.from('gestion').select('credito, fecha_actividad, usuario, accion, resultado, contacto, rpc, promesa, monto_promesa, fecha_promesa')
-      .eq('credito', credito).order('fecha_actividad', { ascending: false }),
-    supabase.from('pago').select('fecha, pago, canal').eq('credito', credito).order('fecha', { ascending: false }),
-    supabase.from('visita').select('credito, fecha_visita, visitador, accion, resultado, causa_no_pago, parentesco, num_fotos, kilometros')
-      .eq('credito', credito).order('fecha_visita', { ascending: false }),
-  ])
-  for (const r of [h, g, p, v]) if (r.error) throw new Error(r.error.message)
-  return {
-    historia: (h.data ?? []) as HistorialCartera[],
-    gestiones: (g.data ?? []) as GestionDetalle[],
-    pagos: (p.data ?? []) as PagoCredito[],
-    visitas: (v.data ?? []) as VisitaDetalle[],
-  }
+  const [gestiones, visitas] = await Promise.all([gestionesDe([credito]), visitasDe([credito])])
+  return { historia: [], gestiones, pagos: [], visitas }
 }
 
 export function pagosMes(): Promise<{ credito: string; fecha: string; pago: number; gestor: string | null }[]> {
