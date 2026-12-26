@@ -639,6 +639,69 @@ export async function metasEmbudo(fecha: string, usuarios: string[], conSabado: 
   return filas[0]
 }
 
+// Visitas de campo (modules/visitas del Streamlit): una fila por visita del mes sin número de crédito (k anónimo), con
+// los atributos del día de la visita. El detalle con crédito y coordenadas es solo del último día.
+export interface VisitaMart {
+  k: number
+  fecha: string
+  orden: number
+  visitador: string
+  visitador_nombre: string
+  supervisor: string
+  tipo_credito: string
+  tipo_legal: string
+  top: boolean
+  bucket: string
+  accion: string
+  resultado: string
+  causa_no_pago: string
+  parentesco: string
+  num_fotos: number
+  km: number
+  saldo_capital: number | null
+  promesa: boolean
+  estado_promesa: string
+}
+
+export interface VisitaDelDia {
+  fecha_visita: string
+  credito: string
+  visitador: string
+  visitador_nombre: string
+  supervisor: string
+  tipo_credito: string
+  tipo_legal: string
+  top: boolean
+  bucket: string
+  accion: string
+  resultado: string
+  causa_no_pago: string
+  parentesco: string
+  num_fotos: number
+  kilometros: number | null
+  saldo_capital: number | null
+  dias_mora: number | null
+  latitud: number | null
+  longitud: number | null
+  fecha_promesa: string | null
+  monto_promesa: number | null
+  estatus_promesa: string
+}
+
+export async function visitasDelMes(fecha: string): Promise<VisitaMart[]> {
+  const filas = await rpcTodas<VisitaMart>('mart_visitas_mes', { p_fecha: fecha }, 'orden')
+  return filas.map((v) => ({ ...v, km: Number(v.km), saldo_capital: v.saldo_capital === null ? null : Number(v.saldo_capital) }))
+}
+
+export async function visitasDelDia(): Promise<VisitaDelDia[]> {
+  return rpcTodas<VisitaDelDia>('mart_visitas_detalle', {}, 'fecha_visita')
+}
+
+// Comisiones de campo: services/comisiones.cuentas del Streamlit (crédito × motorizado), solo del último día.
+export async function comisionesCuentas(): Promise<Record<string, unknown>[]> {
+  return rpcTodas<Record<string, unknown>>('mart_comisiones', {}, 'credito')
+}
+
 // Ficha de un crédito: su historial de cartera del mes y toda su actividad (lecturas pequeñas, por crédito).
 export interface HistorialCartera {
   f_reporte: string

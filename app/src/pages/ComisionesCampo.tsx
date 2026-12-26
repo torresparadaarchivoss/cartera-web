@@ -9,7 +9,7 @@ import { FilaKpi, Kpi, Nota, Titulo } from '../components/Bloques'
 import { escalaExcel } from '../lib/escala'
 import { descargarExcelComisiones, COLUMNAS_PLANILLA, type FilaPlanilla } from '../lib/excelComisiones'
 import * as com from '../lib/comisiones'
-import type { CarteraC, MiembroC, PagoC, VisitaC } from '../lib/comisiones'
+import type { Cuenta, MiembroC } from '../lib/comisiones'
 
 // Comisiones de campo (modules/comisiones.py). Usa todo el mes y no aplica los filtros globales. Pendiente: la asignación
 // por zona de la llave.
@@ -31,19 +31,24 @@ export default function ComisionesCampo() {
   const [usuarios, setUsuarios] = useState<Usuario[] | null>(null)
   const [asig, setAsig] = useState<Asignacion[]>([])
   const [valoresParam, setValoresParam] = useState<Record<string, number> | null>(null)
-  const [visitas, setVisitas] = useState<VisitaC[] | null>(null)
-  const [pagos, setPagos] = useState<PagoC[] | null>(null)
-  const [cartera, setCartera] = useState<CarteraC[] | null>(null)
+  const [cuentasCalc, setCuentasCalc] = useState<Cuenta[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [verComision, setVerComision] = useState(false)
 
   useEffect(() => {
-    Promise.all([adm.usuarios(), adm.asignaciones(), datos.visitasMes(), datos.pagosMes()])
-      .then(([u, a, v, p]) => {
+    // Cuentas por crédito × motorizado calculadas con services/comisiones.cuentas del Streamlit (último día publicado).
+    Promise.all([adm.usuarios(), adm.asignaciones(), datos.comisionesCuentas()])
+      .then(([u, a, c]) => {
         setUsuarios(u)
         setAsig(a)
-        setVisitas(v as VisitaC[])
-        setPagos(p as PagoC[])
+        setCuentasCalc(c.map((x) => ({
+          usuario: String(x.usuario ?? ''), equipo: String(x.equipo ?? ''), supervisor: String(x.supervisor ?? ''),
+          credito: String(x.credito ?? ''), fecha_asignacion: String(x.fecha_asignacion ?? ''), visita_valida: Boolean(x.visita_valida),
+          categoria: String(x.categoria ?? ''), saldo: Number(x.saldo), cuota: Number(x.cuota), recaudo_meta: Number(x.recaudo_meta),
+          recaudo: Number(x.recaudo), recaudo_dmt: Number(x.recaudo_dmt), recaudo_valido: Number(x.recaudo_valido),
+          tasa: Number(x.tasa), comision: Number(x.comision), paga_cuota: Boolean(x.paga_cuota), excluida: Boolean(x.excluida),
+          codigo_visita: String(x.codigo_visita ?? ''),
+        })))
       })
       .catch((e: Error) => setError(e.message))
   }, [])
@@ -67,38 +72,12 @@ export default function ComisionesCampo() {
     return salida
   }, [usuarios, asig, periodo])
 
-  // Carga de la cartera de los créditos visitados por el equipo (solo lo necesario para el cálculo).
-  const creditosVisitados = useMemo(() => {
-    if (!visitas || !corte) return []
-    const nombres = new Set(equipo.map((m) => m.usuario))
-    return [...new Set(visitas.filter((v) => v.fecha_visita.slice(0, 10) <= corte && nombres.has(v.visitador)).map((v) => v.credito))]
-  }, [visitas, equipo, corte])
-
-  useEffect(() => {
-    if (!creditosVisitados.length) {
-      setCartera([])
-      return
-    }
-    datos.carteraDeCreditos(creditosVisitados)
-      .then((c) => setCartera(c.map((x) => ({
-        credito: x.credito, f_reporte: x.f_reporte, saldo: Number(x.saldo), saldo_vencido: x.saldo_vencido,
-        valor_cuota: x.valor_cuota, due_inicio_mes: x.due_inicio_mes, bucket_inicial: x.bucket_inicial,
-        tipo_cartera: x.tipo_cartera, tipo_legal: x.tipo_legal,
-      }))))
-      .catch((e: Error) => setError(e.message))
-  }, [creditosVisitados])
-
   const nombres = useMemo(() => new Map((usuarios ?? []).map((u) => [u.usuario_norm, u.nombre_mostrado || u.usuario_norm] as const)), [usuarios])
 
   const prm = useMemo(() => com.parametrosDesde(valoresParam ?? {}), [valoresParam])
 
-  const cuentasCalc = useMemo(() => {
-    if (!visitas || !pagos || !cartera || !corte || !fechaBase) return []
-    return com.cuentas(visitas, pagos, cartera, equipo, `${periodo}-01`, corte, prm)
-  }, [visitas, pagos, cartera, equipo, corte, fechaBase, periodo, prm])
-
   if (error) return <div className="error-pantalla">No se pudieron calcular las comisiones: {error}</div>
-  if (cargando || !usuarios || !visitas || !pagos || !cartera || !valoresParam || !corte || !fechaBase) {
+  if (cargando || !usuarios || !cuentasCalc || !valoresParam || !corte || !fechaBase) {
     return <p className="vacio">Calculando las comisiones…</p>
   }
 

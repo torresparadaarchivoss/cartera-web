@@ -3,30 +3,28 @@ import { nombreDe, useNombres } from '../lib/nombres'
 import { useAuth } from '../lib/auth'
 import { useDatos } from '../lib/contexto'
 import * as datos from '../lib/datos'
-import type { CuentaListado, UbicacionDetalle, VisitaDetalle } from '../lib/datos'
+import type { CuentaListado, VisitaDelDia, VisitaMart } from '../lib/datos'
 import { decimal, dinero, entero, fecha, pct } from '../lib/formato'
 import { FilaKpi, Grafico, Kpi, Nota, Plot, Tabla, Titulo, Ayuda } from '../components/Bloques'
 import { MultiSelect, Radios, SelectBox } from '../components/Selectores'
 import type { Data, Layout } from 'plotly.js'
 import { descargarExcel } from '../lib/exportar'
-import { kmTotal } from '../lib/kilometros'
 
-// Visitas de campo (modules/visitas.py). Adaptado a lo que hay en la base: la visita trae su crédito, visitador,
-// acción, resultado, causa de no pago, parentesco, fotos y km. El filtro de bucket de mora, el saldo visitado, el
-// supervisor y los comentarios libres aún no están en la base y se dejan pendientes.
+// Visitas de campo (modules/visitas.py del Streamlit). Las visitas del mes llegan sin número de crédito (mart_visitas_dia,
+// clave anónima k) con los atributos de cartera del día de la visita: bucket, supervisor, Top, saldo capital, promesa por
+// catálogo y kilómetros por tramo. El detalle con crédito y el mapa son solo del último día (mart_visitas_ultimo_dia).
 
 const PERIODOS = ['Acumulado del mes', 'Solo el día de seguimiento'] as const
 // Sábados: por defecto no cuentan (igual que Metas y cumplimiento). Fecha aaaa-mm-dd → sábado (día 6 en JavaScript).
 const DIAS = ['Sin sábado', 'Con sábado'] as const
 const esSabado = (iso: string) => new Date(`${iso}T12:00:00`).getDay() === 6
+const pasa = (v: string, lista: string[]) => lista.length === 0 || lista.includes(v)
 const TOP = ['Todas', 'Solo cuentas Top', 'Sin cuentas Top'] as const
 const COLOR_MOV: Record<string, string> = { Mejora: '#63BE7B', Mantiene: '#A3A8BD', Desmejora: '#F8696B', 'Sin registro': '#FFD966' }
 const COLORES = ['#4B9D45', '#4B9D45', '#F5821F', '#e25c52', '#93BF02', '#93BF02', '#00A4E0']
 
 type Periodo = (typeof PERIODOS)[number]
 type TopOpc = (typeof TOP)[number]
-
-const esPromesa = (resultado: string) => resultado.toLowerCase().includes('promesa')
 
 function conteo(xs: string[]): { etiqueta: string; n: number }[] {
   const m = new Map<string, number>()
@@ -55,55 +53,28 @@ export default function VisitasCampo() {
   const [top, setTop] = useState<TopOpc>('Todas')
   const [agrupacion, setAgrupacion] = useState<'Visitador' | 'Supervisor'>('Visitador')
   const [buckets, setBuckets] = useState<string[]>([])
-  // Cartera del día de cada visita: bucket de mora y supervisor (como el Streamlit).
-  const [carteraDia, setCarteraDia] = useState<Map<string, { bucket: string; supervisor: string; saldo: number }> | null>(null)
-  const [visitas, setVisitas] = useState<VisitaDetalle[] | null>(null)
-  const [ubicaciones, setUbicaciones] = useState<UbicacionDetalle[]>([])
+  const [visitas, setVisitas] = useState<VisitaMart[] | null>(null)
+  const [delDia, setDelDia] = useState<VisitaDelDia[]>([])
   const [cuentas, setCuentas] = useState<CuentaListado[] | null>(null)
   const [activas, setActivas] = useState<CuentaListado[] | null>(null)
   const [cohorte, setCohorte] = useState<CuentaListado[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
+    if (!corte) return
     let vigente = true
     setError(null)
-    datos.visitasMes()
-      .then((v) => vigente && setVisitas(v))
-      .catch((e: Error) => vigente && setError(e.message))
-    return () => {
-      vigente = false
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!esAdmin) return
-    let vigente = true
-    datos.ubicacionesMes()
-      .then((u) => vigente && setUbicaciones(u))
-      .catch((e: Error) => vigente && setError(e.message))
-    return () => {
-      vigente = false
-    }
-  }, [esAdmin])
-
-  useEffect(() => {
-    if (!visitas) return
-    let vigente = true
-    const creditos = [...new Set(visitas.map((v) => v.credito))]
-    datos.carteraDeCreditos(creditos)
-      .then((filas) => {
+    Promise.all([datos.visitasDelMes(corte), datos.visitasDelDia()])
+      .then(([v, dd]) => {
         if (!vigente) return
-        const m = new Map<string, { bucket: string; supervisor: string; saldo: number }>()
-        for (const f of filas) {
-          m.set(`${f.credito}|${f.f_reporte}`, { bucket: f.bucket_actual === null ? 'Sin dato' : String(f.bucket_actual), supervisor: f.supervisor || 'Sin dato', saldo: Number(f.saldo) || 0 })
-        }
-        setCarteraDia(m)
+        setVisitas(v)
+        setDelDia(dd)
       })
       .catch((e: Error) => vigente && setError(e.message))
     return () => {
       vigente = false
     }
-  }, [visitas])
+  }, [corte])
 
   useEffect(() => {
     if (!corte || !filtros) return
@@ -121,43 +92,34 @@ export default function VisitasCampo() {
     }
   }, [corte, filtros])
 
-  // Créditos que pasan los filtros globales (atributos de la cuenta) y el marcador de Cuentas Top.
-  const cuentaPorCredito = useMemo(() => {
-    const m = new Map<string, CuentaListado>()
-    for (const c of cuentas ?? []) m.set(c.credito, c)
-    return m
-  }, [cuentas])
-
+  // Filtros como services/visitas.del_periodo: periodo, filtros globales sobre los atributos del día de la visita,
+  // visitador, bucket del día y marca Top del día.
   const visitasFiltradas = useMemo(() => {
-    if (!visitas || !corte || !cuentas) return []
+    if (!visitas || !corte || !filtros) return []
     return visitas.filter((v) => {
-      const dia = v.fecha_visita.slice(0, 10)
-      if (filtroSabado === 'Sin sábado' && esSabado(dia)) return false
-      if (dia > corte) return false
-      if (periodo === PERIODOS[1] && dia !== corte) return false
-      if (!cuentaPorCredito.has(v.credito)) return false
+      if (filtroSabado === 'Sin sábado' && esSabado(v.fecha)) return false
+      if (v.fecha > corte) return false
+      if (periodo === PERIODOS[1] && v.fecha !== corte) return false
+      if (!pasa(v.supervisor, filtros.supervisor) || !pasa(v.tipo_credito, filtros.tipo_credito) || !pasa(v.tipo_legal, filtros.tipo_legal)) return false
       if (visitadores.length && !visitadores.includes(v.visitador)) return false
-      if (buckets.length && !buckets.includes(carteraDia?.get(`${v.credito}|${dia}`)?.bucket ?? 'Sin dato')) return false
-      const c = cuentaPorCredito.get(v.credito)
-      if (top === 'Solo cuentas Top' && !c?.top) return false
-      if (top === 'Sin cuentas Top' && c?.top) return false
+      if (buckets.length && !buckets.includes(v.bucket)) return false
+      if (top === 'Solo cuentas Top' && !v.top) return false
+      if (top === 'Sin cuentas Top' && v.top) return false
       return true
     })
-  }, [visitas, corte, cuentas, cuentaPorCredito, periodo, visitadores, top, buckets, carteraDia, filtroSabado])
+  }, [visitas, corte, filtros, periodo, visitadores, top, buckets, filtroSabado])
 
-  const creditosVisitados = useMemo(() => new Set(visitasFiltradas.map((v) => v.credito)), [visitasFiltradas])
+  const creditosVisitados = useMemo(() => new Set(visitasFiltradas.map((v) => v.k)), [visitasFiltradas])
 
-  // Saldo visitado: saldo del día de la última visita de cada crédito (services/visitas.kpis del Streamlit).
-  const saldoVisitado = useMemo(() => {
-    const ultima = new Map<string, string>()
-    for (const x of visitasFiltradas) {
-      const d = x.fecha_visita.slice(0, 10)
-      if (!ultima.has(x.credito) || d > (ultima.get(x.credito) ?? '')) ultima.set(x.credito, d)
-    }
+  // Saldo visitado: saldo capital del día de la última visita de cada crédito (services/visitas.kpis).
+  const saldoDe = (xs: VisitaMart[]) => {
+    const ultima = new Map<number, VisitaMart>()
+    for (const x of xs) if (!ultima.has(x.k) || x.orden > ultima.get(x.k)!.orden) ultima.set(x.k, x)
     let total = 0
-    for (const [credito, dia] of ultima) total += carteraDia?.get(`${credito}|${dia}`)?.saldo ?? 0
+    for (const x of ultima.values()) total += x.saldo_capital ?? 0
     return total
-  }, [visitasFiltradas, carteraDia])
+  }
+  const saldoVisitado = useMemo(() => saldoDe(visitasFiltradas), [visitasFiltradas])
 
   // Evolución de la cohorte: visitadas en el mes vs sin visita, % del saldo base por movimiento (services/visitas.evolucion_visitados).
   const evolucionVisitas = useMemo(() => {
@@ -194,11 +156,18 @@ export default function VisitasCampo() {
     }
   }, [activas])
 
-  const ubicacionesFiltradas = useMemo(() => {
-    if (!esAdmin || !visitasFiltradas.length) return []
-    const claves = new Set(visitasFiltradas.map((v) => `${v.credito}|${v.fecha_visita}|${v.visitador}`))
-    return ubicaciones.filter((u) => claves.has(`${u.credito}|${u.fecha_visita}|${u.visitador}`))
-  }, [esAdmin, ubicaciones, visitasFiltradas])
+  // Mapa y detalle: solo el último día, con los mismos filtros (menos el periodo).
+  const delDiaFiltradas = useMemo(() => delDia.filter((v) => {
+    if (!filtros) return false
+    if (!pasa(v.supervisor, filtros.supervisor) || !pasa(v.tipo_credito, filtros.tipo_credito) || !pasa(v.tipo_legal, filtros.tipo_legal)) return false
+    if (visitadores.length && !visitadores.includes(v.visitador)) return false
+    if (buckets.length && !buckets.includes(v.bucket)) return false
+    if (top === 'Solo cuentas Top' && !v.top) return false
+    if (top === 'Sin cuentas Top' && v.top) return false
+    return true
+  }), [delDia, filtros, visitadores, buckets, top])
+  const ubicacionesFiltradas = useMemo(() => (esAdmin ? delDiaFiltradas.filter((u) => u.latitud !== null && u.longitud !== null) : []),
+    [esAdmin, delDiaFiltradas])
 
   if (cargando) return <p className="vacio">Cargando…</p>
   if (error) return <div className="error-pantalla">No se pudieron cargar las visitas: {error}</div>
@@ -206,33 +175,36 @@ export default function VisitasCampo() {
 
   const v = visitasFiltradas
   const visitadoresOpc = [...new Set(visitas.map((x) => x.visitador))].filter(Boolean).sort()
-  const diasActivos = new Set(v.map((x) => `${x.visitador}|${x.fecha_visita.slice(0, 10)}`)).size
-  const km = kmTotal(v)
+  const diasActivos = new Set(v.map((x) => `${x.visitador}|${x.fecha}`)).size
+  const km = v.reduce((a, x) => a + x.km, 0)
   const fotos = v.reduce((a, x) => a + x.num_fotos, 0)
   const conFoto = v.filter((x) => x.num_fotos > 0).length
-  const promesas = v.filter((x) => esPromesa(x.resultado)).length
+  const promesas = v.filter((x) => x.promesa).length
   const rango = periodo === PERIODOS[1] ? `el ${fecha(corte)}` : `del ${fecha(fechaBase)} al ${fecha(corte)}`
 
-  // Tabla por visitador o por supervisor (de la cartera del día de la visita).
-  const claveGrupo = (x: VisitaDetalle) => (agrupacion === 'Supervisor'
-    ? carteraDia?.get(`${x.credito}|${x.fecha_visita.slice(0, 10)}`)?.supervisor ?? 'Sin dato'
-    : x.visitador)
-  const porVisitador = new Map<string, VisitaDetalle[]>()
+  // Tabla por visitador o por supervisor del día de la visita (services/visitas.por_grupo).
+  const claveGrupo = (x: VisitaMart) => (agrupacion === 'Supervisor' ? x.supervisor || '(sin dato)' : x.visitador_nombre || '(sin dato)')
+  const porVisitador = new Map<string, VisitaMart[]>()
   for (const x of v) porVisitador.set(claveGrupo(x), [...(porVisitador.get(claveGrupo(x)) ?? []), x])
   const grupos = [...porVisitador.entries()].sort((a, b) => b[1].length - a[1].length)
-  const filaGrupo = (xs: VisitaDetalle[]) => {
-    const creditos = new Set(xs.map((x) => x.credito)).size
-    const dias = new Set(xs.map((x) => x.fecha_visita.slice(0, 10))).size
-    const kms = kmTotal(xs)
-    const prom = xs.filter((x) => esPromesa(x.resultado)).length
+  const filaGrupo = (xs: VisitaMart[]) => {
+    const creditos = new Set(xs.map((x) => x.k)).size
+    const dias = new Set(xs.map((x) => x.fecha)).size
+    const kms = xs.reduce((a, x) => a + x.km, 0)
+    const prom = xs.filter((x) => x.promesa).length
+    const cumplidas = xs.filter((x) => x.estado_promesa === 'Cumplida').length
+    const incumplidas = xs.filter((x) => x.estado_promesa === 'Incumplida').length
     const f = xs.reduce((a, x) => a + x.num_fotos, 0)
-    return [xs.length, creditos, dias, dias ? xs.length / dias : null, kms, f, prom, xs.length ? prom / xs.length : null]
+    return [xs.length, creditos, dias, dias ? xs.length / dias : null, kms, f, prom, xs.length ? prom / xs.length : null,
+      cumplidas, incumplidas, cumplidas + incumplidas ? cumplidas / (cumplidas + incumplidas) : null, saldoDe(xs)]
   }
   const cabeceras = [
     { etiqueta: 'Visitas', formato: entero }, { etiqueta: 'Créditos visitados', formato: entero },
     { etiqueta: 'Días activos', formato: entero }, { etiqueta: 'Visitas por día', formato: (x: number | null) => decimal(x, 1) },
     { etiqueta: 'Kilómetros', formato: (x: number | null) => (x === null ? '—' : x.toLocaleString('es-SV', { maximumFractionDigits: 1 })) },
     { etiqueta: 'Fotos', formato: entero }, { etiqueta: 'Promesas', formato: entero }, { etiqueta: '% promesa', formato: (x: number | null) => pct(x) },
+    { etiqueta: 'Cumplidas', formato: entero }, { etiqueta: 'Incumplidas', formato: entero },
+    { etiqueta: '% cumplimiento', formato: (x: number | null) => pct(x) }, { etiqueta: 'Saldo capital', formato: (x: number | null) => dinero(x) },
   ]
   const filasGrupo = grupos.map(([nombre, xs]) => ({ etiqueta: nombre || 'Sin visitador', valores: filaGrupo(xs) }))
   const totalGrupo = { etiqueta: 'Total', valores: filaGrupo(v) }
@@ -245,20 +217,20 @@ export default function VisitasCampo() {
   // Visitas por día y visitador (solo en acumulado).
   const diaVisitador = new Map<string, Map<string, number>>()
   for (const x of v) {
-    const d = x.fecha_visita.slice(0, 10)
-    const m = diaVisitador.get(x.visitador) ?? new Map<string, number>()
+    const d = x.fecha
+    const m = diaVisitador.get(x.visitador_nombre) ?? new Map<string, number>()
     m.set(d, (m.get(d) ?? 0) + 1)
-    diaVisitador.set(x.visitador, m)
+    diaVisitador.set(x.visitador_nombre, m)
   }
-  const diasOrden = [...new Set(v.map((x) => x.fecha_visita.slice(0, 10)))].sort()
+  const diasOrden = [...new Set(v.map((x) => x.fecha))].sort()
   const serieDia: Data[] = [...diaVisitador.entries()].map(([nombre, m], i) => ({
     type: 'bar', name: nombre || 'Sin visitador', x: diasOrden, y: diasOrden.map((d) => m.get(d) ?? 0),
     marker: { color: COLORES[i % COLORES.length] },
   } as unknown as Data))
 
   const mapaData = (() => {
-    const porV = new Map<string, UbicacionDetalle[]>()
-    for (const u of ubicacionesFiltradas) porV.set(u.visitador, [...(porV.get(u.visitador) ?? []), u])
+    const porV = new Map<string, VisitaDelDia[]>()
+    for (const u of ubicacionesFiltradas) porV.set(u.visitador_nombre, [...(porV.get(u.visitador_nombre) ?? []), u])
     return [...porV.entries()].map(([nombre, us], i) => ({
       type: 'scattermap', mode: 'markers', name: nombre || 'Sin visitador',
       lat: us.map((u) => u.latitud), lon: us.map((u) => u.longitud),
@@ -269,15 +241,17 @@ export default function VisitasCampo() {
   const centro = (() => {
     const us = ubicacionesFiltradas
     if (!us.length) return null
-    return { lat: us.reduce((a, u) => a + u.latitud, 0) / us.length, lon: us.reduce((a, u) => a + u.longitud, 0) / us.length }
+    return { lat: us.reduce((a, u) => a + (u.latitud ?? 0), 0) / us.length, lon: us.reduce((a, u) => a + (u.longitud ?? 0), 0) / us.length }
   })()
 
-  const detalle = [...v].sort((a, b) => b.fecha_visita.localeCompare(a.fecha_visita))
+  const detalle = [...delDiaFiltradas].sort((a, b) => b.fecha_visita.localeCompare(a.fecha_visita))
 
   const descargarTodo = () => {
     descargarExcel(`visitas_${corte}.xlsx`, [{ nombre: 'Visitas', filas: detalle.map((x) => ({
       Fecha: x.fecha_visita.slice(0, 10), Crédito: x.credito, Visitador: x.visitador, Acción: x.accion, Resultado: x.resultado,
       'Causa de no pago': x.causa_no_pago, Parentesco: x.parentesco, Fotos: x.num_fotos, Km: x.kilometros ?? '',
+      'Saldo capital': x.saldo_capital ?? '', 'Días de mora': x.dias_mora ?? '', 'Fecha de promesa': x.fecha_promesa ?? '',
+      'Monto de promesa': x.monto_promesa ?? '', 'Estatus de promesa': x.estatus_promesa,
     })) }])
   }
 
@@ -301,7 +275,7 @@ export default function VisitasCampo() {
         </div>
       </div>
 
-      <Nota texto={`Visitas ${rango}. Promesa: resultado de visita que contiene «promesa». Los filtros globales se aplican por la cuenta.`} />
+      <Nota texto={`Visitas ${rango}. Promesa: según el catálogo (acción + resultado; SGL cuenta). Saldo visitado: saldo capital del día de la última visita de cada crédito. Los filtros globales, de bucket y de Cuentas Top usan el día de la visita.`} />
       {v.length === 0 && <Nota tipo="alerta" texto="No hay visitas con los filtros seleccionados." />}
 
       <FilaKpi>
@@ -350,7 +324,7 @@ export default function VisitasCampo() {
 
       {esAdmin && (
         <div className="dc-tarjeta">
-          <Titulo texto={`Mapa de visitas (${entero(ubicacionesFiltradas.length)}) · solo administradores`} />
+          <Titulo texto={`Mapa de visitas del último día (${entero(ubicacionesFiltradas.length)}) · solo administradores`} />
           {centro && mapaData.length ? (
             <Plot data={mapaData} layout={{ height: 460, autosize: true, margin: { l: 0, r: 0, t: 0, b: 0 }, paper_bgcolor: '#ffffff',
               legend: { orientation: 'h' }, map: { style: 'carto-positron', center: centro, zoom: 8 } } as unknown as Partial<Layout>}
@@ -364,7 +338,7 @@ export default function VisitasCampo() {
 
       <div className="dc-tarjeta">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Titulo texto={`Detalle de visitas (${entero(detalle.length)})`} />
+          <Titulo texto={`Detalle de visitas del último día (${entero(detalle.length)})`} />
           <button className="boton" onClick={descargarTodo}>Descargar Excel</button>
         </div>
         <div className="ventana">
@@ -383,7 +357,7 @@ export default function VisitasCampo() {
             </tbody>
           </table>
         </div>
-        <div className="dc-nota-tip"><Ayuda texto="Pendiente en la base: bucket de mora del día de la visita, saldo visitado, supervisor y comentarios libres." /></div>
+        <div className="dc-nota-tip"><Ayuda texto="Por crédito solo se publica el último día (resultados del día); el resto del mes llega agregado, sin número de crédito." /></div>
       </div>
     </>
   )
