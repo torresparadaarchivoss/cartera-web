@@ -28,6 +28,7 @@ const Cartera = lazyConRecarga(() => import('./pages/Cartera'))
 const Recuperacion = lazyConRecarga(() => import('./pages/Recuperacion'))
 const RecaudoLegalPage = lazyConRecarga(() => import('./pages/RecaudoLegalPage'))
 const RollRates = lazyConRecarga(() => import('./pages/RollRates'))
+const Historico = lazyConRecarga(() => import('./pages/Historico'))
 const CuentasGestionar = lazyConRecarga(() => import('./pages/CuentasGestionar'))
 const VisitasCampo = lazyConRecarga(() => import('./pages/VisitasCampo'))
 const GestionCobros = lazyConRecarga(() => import('./pages/GestionCobros'))
@@ -82,6 +83,7 @@ export default function App() {
           >
             <Route path="/" element={<Resumen />} />
             <Route path="/cartera" element={<Cartera />} />
+            <Route path="/historico" element={<Historico />} />
             <Route path="/recuperacion" element={<Recuperacion />} />
             <Route path="/recaudo-legal" element={<RecaudoLegalPage />} />
             <Route path="/rodamiento" element={<RollRates />} />

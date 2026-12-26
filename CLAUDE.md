@@ -3,7 +3,7 @@
 ## Stack técnico (decisión explícita)
 - Frontend: Vite + React + TypeScript en app/, desplegado a GitHub Pages con GitHub Actions.
 - Backend: Supabase (Postgres + Auth + RLS). Sin servidor propio.
-- Origen: migrado desde el tablero Streamlit + SQL Server (C:\Users\jctorresp\Videos\dashboard_cartera), que queda sin cambios.
+- Origen: migrado desde el tablero Streamlit + SQL Server (C:\Users\jctorresp\Videos\proyectos\dashboard_cartera), que queda sin cambios.
 - Motivo de la excepción al stack por defecto: el tablero es una app web con autenticación y RLS; no requiere infraestructura on-prem.
 
 ## Reglas de trabajo
@@ -13,7 +13,9 @@
 - Los datos de prueba son sintéticos o de un mes/país acotado.
 
 ## Datos
-- Ventana rodante de 1 mes (solo el mes en curso); carga desde scripts/ fuera de la app.
+- Datos crudos por crédito: ventana rodante de 1 mes (solo el mes en curso); carga desde scripts/ fuera de la app.
+- Historia: marts ya procesados (vistas public.v_mart_*) que publica C:\Users\jctorresp\Videos\plataforma\datos cada hora;
+  la web solo los selecciona, sin recalcular reglas (ver Videos/plataforma/ARQUITECTURA.md).
 - Límite del plan gratuito de Supabase: 500 MB.
 - Saldo vencido: no se muestra en la web.
 
