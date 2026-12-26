@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { nombreDe, useNombres } from '../lib/nombres'
 import { useDatos } from '../lib/contexto'
 import * as datos from '../lib/datos'
-import type { CuentaListado, GestionMes } from '../lib/datos'
+import type { CuentaListado, FilaProductividad, GestionDia, OpcionesGestion } from '../lib/datos'
 import { decimal, dinero, entero, fecha, pct } from '../lib/formato'
 import { FilaKpi, Grafico, Kpi, Nota, Plot, Tabla, Titulo, Ayuda } from '../components/Bloques'
 import { Radios, SelectBox } from '../components/Selectores'
@@ -10,15 +10,15 @@ import type { Data, Layout } from 'plotly.js'
 import * as adm from '../lib/administracion'
 import { EXCLUIDOS_GESTION_USUARIOS } from '../lib/metas'
 
-// Gestión de cobros (modules/gestiones.py). Pendiente de Administración: el equipo de cobro (agentes con metas del
-// mes), los filtros de departamento y tramo, el monto pagado por agente y la productividad por supervisor. Por ahora la
-// productividad cuenta a todos los usuarios que registraron gestiones en los créditos del filtro global.
+// Gestión de cobros (modules/gestiones.py del Streamlit). La productividad y las gestiones diarias se calculan en
+// Supabase (mart_gestion_productividad y mart_gestion_diaria) con el equipo de cobro, el periodo, los sábados, la marca
+// Top y los filtros globales: la web no baja gestiones ni pagos por crédito.
 
 const PERIODOS = ['Acumulado del mes', 'Solo el día de seguimiento'] as const
 // Sábados: por defecto no cuentan (igual que Metas y cumplimiento). Fecha aaaa-mm-dd → sábado (día 6 en JavaScript).
 const DIAS = ['Sin sábado', 'Con sábado'] as const
-const esSabado = (iso: string) => new Date(`${iso}T12:00:00`).getDay() === 6
 const TOP = ['Todas', 'Solo cuentas Top', 'Sin cuentas Top'] as const
+const AGRUPACIONES = ['Agente', 'Supervisor'] as const
 const ORDEN_DIAS = ['0 a 3 días', '4 a 7 días', '8 a 15 días', 'Más de 15 días', 'Sin gestión en el mes'] as const
 const COLOR_PRIORIDAD: Record<string, string> = {
   'Critico Sin Gestion': '#e25c52', 'Critico Sin Contacto': '#F5821F', Riesgo: '#F2C20C',
@@ -39,53 +39,30 @@ function diasSinGestion(d: number | null): (typeof ORDEN_DIAS)[number] {
   return 'Más de 15 días'
 }
 
-interface FilaAgente {
-  gestiones: number
-  creditos: number
-  contactos: number
-  rpc: number
-  promesas: number
-  monto: number
-  dias: number
-}
-
-function resumen(xs: GestionMes[]): FilaAgente {
-  const cred = new Set(xs.filter((x) => x.gestionada === 1).map((x) => x.credito))
-  const dias = new Set(xs.map((x) => x.fecha_actividad.slice(0, 10)))
-  return {
-    gestiones: xs.length,
-    creditos: cred.size,
-    contactos: xs.reduce((a, x) => a + x.contacto, 0),
-    rpc: xs.reduce((a, x) => a + x.rpc, 0),
-    promesas: xs.reduce((a, x) => a + x.promesa, 0),
-    monto: xs.reduce((a, x) => a + (x.promesa ? x.monto_promesa : 0), 0),
-    dias: dias.size,
-  }
-}
-
-function valoresDe(r: FilaAgente): (number | null)[] {
+// Misma tabla que services/gestion.productividad: conteos, días activos, montos y razones.
+function valoresDe(r: FilaProductividad): (number | null)[] {
   return [
-    r.gestiones, r.creditos, r.contactos, r.rpc, r.promesas, r.monto,
+    r.gestiones, r.creditos, r.contactos, r.rpc, r.promesas, r.dias, r.prometido, r.pagado,
     r.creditos ? r.gestiones / r.creditos : null,
-    r.dias,
     r.dias ? r.gestiones / r.dias : null,
     r.gestiones ? r.contactos / r.gestiones : null,
     r.gestiones ? r.rpc / r.gestiones : null,
     r.rpc ? r.promesas / r.rpc : null,
+    r.prometido ? r.pagado / r.prometido : null,
   ]
 }
 
 const CABECERAS_AGENTE = [
   { etiqueta: 'Gestiones', formato: entero }, { etiqueta: 'Créditos gestionados', formato: entero },
   { etiqueta: 'Contactos', formato: entero }, { etiqueta: 'RPC', formato: entero }, { etiqueta: 'Promesas', formato: entero },
-  { etiqueta: 'Monto prometido', formato: (x: number | null) => dinero(x) },
-  { etiqueta: 'Intentos por crédito', formato: (x: number | null) => decimal(x, 1) },
   { etiqueta: 'Días activos', formato: entero },
+  { etiqueta: 'Monto prometido', formato: (x: number | null) => dinero(x) },
+  { etiqueta: 'Monto pagado', formato: (x: number | null) => dinero(x) },
+  { etiqueta: 'Intentos por crédito', formato: (x: number | null) => decimal(x, 1) },
   { etiqueta: 'Gestiones por día activo', formato: (x: number | null) => decimal(x, 1) },
   { etiqueta: '% contacto', formato: (x: number | null) => pct(x) },
   { etiqueta: '% RPC', formato: (x: number | null) => pct(x) },
-  { etiqueta: '% promesa', formato: (x: number | null) => pct(x) },
-  { etiqueta: 'Monto pagado', formato: (x: number | null) => dinero(x) },
+  { etiqueta: '% promesa sobre RPC', formato: (x: number | null) => pct(x) },
   { etiqueta: 'Recuperación', formato: (x: number | null) => pct(x) },
 ]
 
@@ -95,13 +72,14 @@ export default function GestionCobros() {
   const [periodo, setPeriodo] = useState<Periodo>(PERIODOS[0])
   const [filtroSabado, setFiltroSabado] = useState<(typeof DIAS)[number]>('Sin sábado')
   const [top, setTop] = useState<TopOpc>('Todas')
+  const [agrupacion, setAgrupacion] = useState<(typeof AGRUPACIONES)[number]>('Agente')
   const [departamento, setDepartamento] = useState('')
   const [tramo, setTramo] = useState('')
   const [usuarios, setUsuarios] = useState<adm.Usuario[] | null>(null)
   const [asigs, setAsigs] = useState<adm.Asignacion[]>([])
   const [metasMes, setMetasMes] = useState<adm.MetaUsuario[]>([])
-  const [pagos, setPagos] = useState<{ credito: string; fecha: string; pago: number; gestor: string | null }[] | null>(null)
-  const [gestiones, setGestiones] = useState<GestionMes[] | null>(null)
+  const [prod, setProd] = useState<FilaProductividad[] | null>(null)
+  const [porDia, setPorDia] = useState<GestionDia[]>([])
   const [cuentas, setCuentas] = useState<CuentaListado[] | null>(null)
   const [activas, setActivas] = useState<CuentaListado[]>([])
   const [error, setError] = useState<string | null>(null)
@@ -130,26 +108,6 @@ export default function GestionCobros() {
       vigente = false
     }
   }, [corte])
-
-  useEffect(() => {
-    let vigente = true
-    datos.pagosMes()
-      .then((p) => vigente && setPagos(p))
-      .catch((e: Error) => vigente && setError(e.message))
-    return () => {
-      vigente = false
-    }
-  }, [])
-
-  useEffect(() => {
-    let vigente = true
-    datos.gestionesMes()
-      .then((g) => vigente && setGestiones(g))
-      .catch((e: Error) => vigente && setError(e.message))
-    return () => {
-      vigente = false
-    }
-  }, [])
 
   useEffect(() => {
     if (!corte || !filtros) return
@@ -186,79 +144,47 @@ export default function GestionCobros() {
   const tramos = useMemo(() => [...new Set(asigs.map((a) => a.tramo).filter((t): t is string => !!t))].sort(), [asigs])
   const deptos = useMemo(() => [...new Set(asigs.map((a) => a.departamento).filter((t): t is string => !!t))].sort(), [asigs])
 
-  const universo = useMemo(() => new Map((cuentas ?? []).map((c) => [c.credito, c] as const)), [cuentas])
+  // Productividad y gestiones diarias del equipo, calculadas en Supabase con los mismos cortes que el Streamlit.
+  const opciones = useMemo<OpcionesGestion | null>(() => equipo === null ? null : {
+    soloDia: periodo === PERIODOS[1], conSabado: filtroSabado === 'Con sábado',
+    top: top === 'Solo cuentas Top' ? 'solo' : top === 'Sin cuentas Top' ? 'sin' : null, equipo: [...equipo],
+  }, [equipo, periodo, filtroSabado, top])
 
-  const filtradas = useMemo(() => {
-    if (!gestiones || !corte) return []
-    return gestiones.filter((g) => {
-      const dia = g.fecha_actividad.slice(0, 10)
-      // Solo gestiones del mes del corte: las promesas del mes anterior que siguen vigentes también vienen en la tabla.
-      if (dia < corte.slice(0, 8) + '01' || dia > corte) return false
-      if (filtroSabado === 'Sin sábado' && esSabado(dia)) return false
-      if (periodo === PERIODOS[1] && dia !== corte) return false
-      const c = universo.get(g.credito)
-      if (!c) return false
-      if (equipo && !equipo.has(g.usuario.trim().toLowerCase())) return false
-      if (top === 'Solo cuentas Top' && !c.top) return false
-      if (top === 'Sin cuentas Top' && c.top) return false
-      return true
-    })
-  }, [gestiones, corte, periodo, top, universo, equipo, filtroSabado])
+  useEffect(() => {
+    if (!corte || !filtros || !opciones) return
+    let vigente = true
+    setProd(null)
+    Promise.all([datos.gestionProductividad(corte, opciones, agrupacion === 'Agente' ? 'usuario' : 'supervisor', filtros),
+      opciones.soloDia ? Promise.resolve([]) : datos.gestionDiaria(corte, opciones, filtros)])
+      .then(([p, d]) => {
+        if (!vigente) return
+        setProd(p)
+        setPorDia(d)
+      })
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
+  }, [corte, filtros, opciones, agrupacion])
 
   if (cargando) return <p className="vacio">Cargando…</p>
   if (error) return <div className="error-pantalla">No se pudo cargar la gestión: {error}</div>
-  if (!gestiones || !cuentas || !corte || !fechaBase) return <p className="vacio">Cargando la gestión…</p>
+  if (!prod || !cuentas || !corte || !fechaBase) return <p className="vacio">Cargando la gestión…</p>
 
   const rango = periodo === PERIODOS[1] ? `el ${fecha(corte)}` : `del ${fecha(fechaBase)} al ${fecha(corte)}`
-  const k = resumen(filtradas)
+  const vacio: FilaProductividad = { grupo: 'Total', gestiones: 0, creditos: 0, contactos: 0, rpc: 0, promesas: 0, dias: 0, agentes: 0, prometido: 0, pagado: 0 }
+  const k = prod.find((r) => r.grupo === 'Total') ?? vacio
+  // Orden del Streamlit: más gestiones primero; en un empate, por nombre.
+  const grupos = prod.filter((r) => r.grupo !== 'Total')
+    .map((r) => ({ ...r, grupo: agrupacion === 'Agente' ? nombreDe(nombres, r.grupo) : r.grupo }))
+    .sort((a, b) => b.gestiones - a.gestiones || a.grupo.localeCompare(b.grupo))
+  const filasAgente = grupos.map((r) => ({ etiqueta: r.grupo, valores: valoresDe(r) }))
+  const totalAgente = { etiqueta: 'Total', valores: valoresDe(k) }
+  const top20 = grupos.slice(0, 20)
+  const etiquetaAgr = agrupacion.toLowerCase()
 
   const hoy = activas.filter((c) => (top === 'Solo cuentas Top' ? c.top : top === 'Sin cuentas Top' ? !c.top : true))
   const sinGestion = hoy.filter((c) => c.gestiones_mes === 0).length
-
-  // Productividad por agente.
-  const porAgente = new Map<string, GestionMes[]>()
-  for (const g of filtradas) {
-    const nombre = g.usuario.trim() || '(sin dato)'
-    porAgente.set(nombre, [...(porAgente.get(nombre) ?? []), g])
-  }
-  const agentes = [...porAgente.entries()].sort((a, b) => b[1].length - a[1].length)
-  // Monto pagado por agente (services/gestiones.productividad): pagos del gestor en el universo y el filtro Top.
-  const pagadoDe = (xs: GestionMes[]) => {
-    const claves = new Set(xs.map((g) => g.usuario.trim().toLowerCase()))
-    return claves
-  }
-  const pagoAgente = (claves: Set<string>) => (pagos ?? []).filter((p) => {
-    if (!corte || p.fecha.slice(0, 10) > corte) return false
-    if (periodo === PERIODOS[1] && p.fecha.slice(0, 10) !== corte) return false
-    if (!p.gestor || !claves.has(p.gestor.trim().toLowerCase())) return false
-    const c = universo.get(p.credito)
-    if (!c) return false
-    if (top === 'Solo cuentas Top' && !c.top) return false
-    if (top === 'Sin cuentas Top' && c.top) return false
-    return true
-  }).reduce((a, p) => a + p.pago, 0)
-  const filaAgente = ([, xs]: [string, GestionMes[]]) => {
-    const r = resumen(xs)
-    const pagado = pagoAgente(pagadoDe(xs))
-    return [...valoresDe(r), pagado, r.monto ? pagado / r.monto : null]
-  }
-  const filasAgente = agentes.map((a) => ({ etiqueta: nombreDe(nombres, a[0]), valores: filaAgente(a) }))
-  const pagadoTotal = pagoAgente(new Set(filtradas.map((g) => g.usuario.trim().toLowerCase())))
-  const totalAgente = { etiqueta: 'Total', valores: [...valoresDe(k), pagadoTotal, k.monto ? pagadoTotal / k.monto : null] }
-
-  // Gestiones diarias (solo acumulado) y volumen por agente.
-  const porDia = new Map<string, { gestiones: number; contactos: number; rpc: number; promesas: number }>()
-  for (const g of filtradas) {
-    const d = g.fecha_actividad.slice(0, 10)
-    const x = porDia.get(d) ?? { gestiones: 0, contactos: 0, rpc: 0, promesas: 0 }
-    x.gestiones += 1
-    x.contactos += g.contacto
-    x.rpc += g.rpc
-    x.promesas += g.promesa
-    porDia.set(d, x)
-  }
-  const dias = [...porDia.keys()].sort()
-  const top20 = agentes.slice(0, 20).map(([n, xs]) => ({ n, r: resumen(xs) }))
 
   // Priorización de cuentas activas.
   const prioridades = new Map<string, { cuentas: number; saldo: number }>()
@@ -314,7 +240,7 @@ export default function GestionCobros() {
     <>
       <h1 style={{ marginBottom: 6 }}>Gestión de cobros</h1>
       <p className="dc-desc">
-        Volumen y efectividad de la gestión telefónica, productividad por agente y priorización de las cuentas activas.
+        Volumen y efectividad de la gestión telefónica, productividad por agente y supervisor, y priorización de las cuentas activas.
         El agente es quien registró la gestión, no el gestor asignado.
       </p>
 
@@ -328,12 +254,11 @@ export default function GestionCobros() {
         </div>
       </div>
 
-      <Nota tipo="info" texto="Pendiente de Administración: el equipo de cobro (solo agentes con metas), departamento, tramo, monto pagado por agente y productividad por supervisor. Aquí cuentan todos los usuarios que registraron gestiones." />
-      <Nota texto={`Gestiones registradas ${rango}, en los créditos del filtro global. Promesa: monto prometido de las gestiones con promesa.`} />
-      {filtradas.length === 0 && <Nota tipo="alerta" texto="No hay gestiones con los filtros seleccionados." />}
+      <Nota texto={`Gestiones registradas ${rango}, con los atributos de cartera del día de cada gestión. Solo cuentan los ${entero(equipo?.size ?? 0)} agentes de cobro con metas del mes (sin visitadores ni supervisores), con el departamento y el tramo elegidos; el monto prometido y el pagado, de los créditos asignados a ellos. La priorización de cuentas usa todas las gestiones.`} />
+      {k.gestiones === 0 && <Nota tipo="alerta" texto="No hay gestiones con los filtros seleccionados." />}
 
       <FilaKpi>
-        <Kpi etiqueta="Gestiones" valor={entero(k.gestiones)} detalle={`${entero(porAgente.size)} agentes`} />
+        <Kpi etiqueta="Gestiones" valor={entero(k.gestiones)} detalle={`${entero(k.agentes)} agentes`} />
         <Kpi etiqueta="Créditos gestionados" valor={entero(k.creditos)}
           detalle={k.creditos ? `${(k.gestiones / k.creditos).toFixed(1)} intentos por crédito` : ''} tono="info" />
         <Kpi etiqueta="Contactos" valor={entero(k.contactos)} detalle={k.gestiones ? `${pct(k.contactos / k.gestiones)} de las gestiones` : ''} />
@@ -342,28 +267,31 @@ export default function GestionCobros() {
         <Kpi etiqueta="Cuentas sin gestión en el mes" valor={entero(sinGestion)} detalle={`de ${entero(hoy.length)} activas al ${fecha(corte)}`} tono={sinGestion ? 'malo' : 'bueno'} />
       </FilaKpi>
 
-      <Tabla titulo={`Productividad por agente`} etiquetaFila="Agente" cabeceras={CABECERAS_AGENTE}
+      <div style={{ margin: '8px 0' }}>
+        <Radios etiqueta="Productividad por" opciones={[...AGRUPACIONES]} valor={agrupacion} onChange={setAgrupacion} />
+      </div>
+      <Tabla titulo={`Productividad por ${etiquetaAgr}`} etiquetaFila={agrupacion} cabeceras={CABECERAS_AGENTE}
         filas={filasAgente} total={totalAgente} />
-      <div className="dc-nota-tip"><Ayuda texto="% contacto y % RPC sobre gestiones; % promesa sobre RPC." /></div>
+      <div className="dc-nota-tip"><Ayuda texto="% contacto y % RPC sobre gestiones; % promesa sobre RPC. Prometido: todas las promesas del mes, asignadas al gestor del crédito el día de la gestión. Pagado: pagos reales, asignados al gestor del crédito el día del pago. Recuperación = pagado ÷ prometido." /></div>
 
       {top20.length > 0 && (
-        <Grafico titulo="Volumen y efectividad por agente (20 primeros)"
+        <Grafico titulo={`Volumen y efectividad por ${etiquetaAgr} (20 primeros)`}
           data={[
-            { type: 'bar', name: 'Gestiones', x: top20.map((t) => t.n), y: top20.map((t) => t.r.gestiones), marker: { color: '#93BF02' } },
-            { type: 'bar', name: 'Contactos', x: top20.map((t) => t.n), y: top20.map((t) => t.r.contactos), marker: { color: '#4B9D45' } },
-            { type: 'bar', name: 'RPC', x: top20.map((t) => t.n), y: top20.map((t) => t.r.rpc), marker: { color: '#F2C20C' } },
-            { type: 'bar', name: 'Promesas', x: top20.map((t) => t.n), y: top20.map((t) => t.r.promesas), marker: { color: '#4B9D45' } },
+            { type: 'bar', name: 'Gestiones', x: top20.map((t) => t.grupo), y: top20.map((t) => t.gestiones), marker: { color: '#93BF02' } },
+            { type: 'bar', name: 'Contactos', x: top20.map((t) => t.grupo), y: top20.map((t) => t.contactos), marker: { color: '#4B9D45' } },
+            { type: 'bar', name: 'RPC', x: top20.map((t) => t.grupo), y: top20.map((t) => t.rpc), marker: { color: '#F2C20C' } },
+            { type: 'bar', name: 'Promesas', x: top20.map((t) => t.grupo), y: top20.map((t) => t.promesas), marker: { color: '#4B9D45' } },
           ]}
           layout={{ barmode: 'group', hovermode: 'x unified', xaxis: { type: 'category' } } as Partial<Layout>} />
       )}
 
-      {periodo === PERIODOS[0] && dias.length > 0 && (
+      {periodo === PERIODOS[0] && porDia.length > 0 && (
         <Grafico titulo="Gestiones diarias"
           data={[
-            { type: 'bar', name: 'Gestiones', x: dias, y: dias.map((d) => porDia.get(d)!.gestiones), marker: { color: '#93BF02' } },
-            { type: 'scatter', mode: 'lines+markers', name: 'Contactos', x: dias, y: dias.map((d) => porDia.get(d)!.contactos), line: { color: '#4B9D45' } },
-            { type: 'scatter', mode: 'lines+markers', name: 'RPC', x: dias, y: dias.map((d) => porDia.get(d)!.rpc), line: { color: '#F2C20C' } },
-            { type: 'scatter', mode: 'lines+markers', name: 'Promesas', x: dias, y: dias.map((d) => porDia.get(d)!.promesas), line: { color: '#4B9D45' } },
+            { type: 'bar', name: 'Gestiones', x: porDia.map((d) => d.fecha), y: porDia.map((d) => d.gestiones), marker: { color: '#93BF02' } },
+            { type: 'scatter', mode: 'lines+markers', name: 'Contactos', x: porDia.map((d) => d.fecha), y: porDia.map((d) => d.contactos), line: { color: '#4B9D45' } },
+            { type: 'scatter', mode: 'lines+markers', name: 'RPC', x: porDia.map((d) => d.fecha), y: porDia.map((d) => d.rpc), line: { color: '#F2C20C' } },
+            { type: 'scatter', mode: 'lines+markers', name: 'Promesas', x: porDia.map((d) => d.fecha), y: porDia.map((d) => d.promesas), line: { color: '#4B9D45' } },
           ]}
           layout={{ hovermode: 'x unified', yaxis: { rangemode: 'tozero' } } as Partial<Layout>} />
       )}

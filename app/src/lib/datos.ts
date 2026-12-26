@@ -535,6 +535,51 @@ export function gestionesMes(): Promise<GestionMes[]> {
     'credito, fecha_actividad, usuario, contacto, rpc, promesa, monto_promesa, prp, promesa_catalogo, gestionada', 'id')
 }
 
+// Gestión de cobros (modules/gestiones.construir del Streamlit), calculada en Supabase sobre los marts
+// mart_gestion_cobros_dia y mart_pagos_gestor_dia: la web ya no baja gestiones ni pagos por crédito.
+export interface OpcionesGestion {
+  soloDia: boolean
+  conSabado: boolean
+  top: 'solo' | 'sin' | null
+  equipo: string[] | null // usuarios del equipo de cobro en minúsculas; null = todos
+}
+
+export interface FilaProductividad {
+  grupo: string
+  gestiones: number
+  creditos: number
+  contactos: number
+  rpc: number
+  promesas: number
+  dias: number
+  agentes: number
+  prometido: number
+  pagado: number
+}
+
+export async function gestionProductividad(fecha: string, o: OpcionesGestion, agrupacion: 'usuario' | 'supervisor',
+  f: Filtros): Promise<FilaProductividad[]> {
+  const filas = lanzar(await supabase.rpc('mart_gestion_productividad', {
+    p_fecha: fecha, p_solo_dia: o.soloDia, p_con_sabado: o.conSabado, p_top: o.top, p_equipo: o.equipo,
+    p_agrupacion: agrupacion, ...args(f),
+  })) as FilaProductividad[]
+  return filas.map((r) => ({ ...r, prometido: Number(r.prometido), pagado: Number(r.pagado) }))
+}
+
+export interface GestionDia {
+  fecha: string
+  gestiones: number
+  contactos: number
+  rpc: number
+  promesas: number
+}
+
+export async function gestionDiaria(fecha: string, o: OpcionesGestion, f: Filtros): Promise<GestionDia[]> {
+  return lanzar(await supabase.rpc('mart_gestion_diaria', {
+    p_fecha: fecha, p_con_sabado: o.conSabado, p_top: o.top, p_equipo: o.equipo, ...args(f),
+  })) as GestionDia[]
+}
+
 // Ficha de un crédito: su historial de cartera del mes y toda su actividad (lecturas pequeñas, por crédito).
 export interface HistorialCartera {
   f_reporte: string
