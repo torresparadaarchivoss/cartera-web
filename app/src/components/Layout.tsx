@@ -10,6 +10,7 @@ import { MultiSelect, SelectBox } from './Selectores'
 const PAGINAS: { ruta?: string; etiqueta: string }[] = [
   { ruta: '/', etiqueta: 'Resumen gerencial' },
   { ruta: '/cartera', etiqueta: 'Cartera' },
+  { ruta: '/historico', etiqueta: 'Histórico' },
   { ruta: '/rodamiento', etiqueta: 'Rodamiento' },
   { ruta: '/gestion-cobros', etiqueta: 'Gestión de cobros' },
   { ruta: '/coreografias', etiqueta: 'Coreografías de gestión' },
