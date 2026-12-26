@@ -253,7 +253,7 @@ export interface FilaRecuperacion {
 }
 
 export async function recuperacionPorBucket(fecha: string, bucket: BucketRecuperacion, f: Filtros): Promise<FilaRecuperacion[]> {
-  return lanzar(await supabase.rpc('recuperacion_por_bucket', { p_fecha: fecha, p_bucket: bucket, ...args(f) }))
+  return lanzar(await supabase.rpc('mart_recuperacion_por_bucket', { p_fecha: fecha, p_bucket: bucket, ...args(f) }))
 }
 
 export interface PagoDia {
@@ -263,7 +263,7 @@ export interface PagoDia {
 }
 
 export async function recuperacionPagosDia(fecha: string, f: Filtros): Promise<PagoDia[]> {
-  return lanzar(await supabase.rpc('recuperacion_pagos_dia', { p_fecha: fecha, ...args(f) }))
+  return lanzar(await supabase.rpc('mart_recuperacion_pagos_dia', { p_fecha: fecha, ...args(f) }))
 }
 
 export interface MetasRecuperacion {
@@ -361,7 +361,7 @@ export interface CeldaRodamiento {
 }
 
 export async function rodamientoRealGrilla(fecha: string, f: Filtros): Promise<CeldaRodamiento[]> {
-  return lanzar(await supabase.rpc('rodamiento_real_grilla', { p_fecha: fecha, ...args(f) }))
+  return lanzar(await supabase.rpc('mart_rodamiento_real_grilla', { p_fecha: fecha, ...args(f) }))
 }
 
 // ----------------------------------------------------------------------------- Cuentas a gestionar (0025, 0022)
