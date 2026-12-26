@@ -12,12 +12,11 @@ import { ordenarPorTramo } from '../lib/metas'
 import type { Data, Layout } from 'plotly.js'
 
 // Metas y cumplimiento (modules/metas.py). Misma estructura que el Streamlit: indicadores, «Meta contra resultado» con
-// su fila Total, ranking y gráfico. Pendiente: embudo de gestión (agentes) y cumplimiento diario.
+// su fila Total, ranking, embudo y cumplimiento diario. El resultado real sale de Supabase (mart_metas_*): la web no
+// baja gestiones ni visitas por crédito.
 
 const VISTAS = ['Agentes de call center', 'Visitadores'] as const
 const DIAS = ['Sin sábados', 'Con sábados'] as const
-// Fecha aaaa-mm-dd → sábado (día 6 en JavaScript). Se usa con fechas locales, sin zona horaria.
-const esSabado = (iso: string) => new Date(`${iso}T12:00:00`).getDay() === 6
 const MOSTRAR = ['% de la meta', 'Cantidad'] as const
 const UMBRAL_VERDE = 1
 const UMBRAL_AMARILLO = UMBRAL_VERDE
@@ -52,29 +51,40 @@ export default function MetasCumplimiento() {
   const [usuarios, setUsuarios] = useState<Usuario[] | null>(null)
   const [asig, setAsig] = useState<Asignacion[]>([])
   const [metas, setMetas] = useState<(MetaUsuario & { derivada?: boolean })[]>([])
-  const [gestionesBase, setGestiones] = useState<datos.GestionMes[] | null>(null)
-  const [visitasBase, setVisitas] = useState<datos.VisitaDetalle[] | null>(null)
+  const [real, setReal] = useState<{
+    agentes: datos.RealAgente[]; agentesDia: datos.RealAgente[]; visitadores: datos.RealVisitador[]
+    visitadoresDia: datos.RealVisitador[]; diario: datos.ActividadDia[]
+  } | null>(null)
+  const [embudoReal, setEmbudoReal] = useState<datos.EmbudoGestion | null>(null)
   // Filtro de días: siempre hay una opción activa. Por defecto los sábados no cuentan en ninguna cifra de la página.
   const [dias, setDias] = useState<(typeof DIAS)[number]>('Sin sábados')
   const conSabados = dias === 'Con sábados'
-  const gestiones = useMemo(
-    () => (gestionesBase && !conSabados ? gestionesBase.filter((g) => !esSabado(g.fecha_actividad.slice(0, 10))) : gestionesBase),
-    [gestionesBase, conSabados])
-  const visitas = useMemo(
-    () => (visitasBase && !conSabados ? visitasBase.filter((v) => !esSabado(v.fecha_visita.slice(0, 10))) : visitasBase),
-    [visitasBase, conSabados])
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    Promise.all([adm.usuarios(), adm.asignaciones(), datos.gestionesMes(), datos.visitasMes()])
-      .then(([u, a, g, v]) => {
+    Promise.all([adm.usuarios(), adm.asignaciones()])
+      .then(([u, a]) => {
         setUsuarios(u)
         setAsig(a)
-        setGestiones(g)
-        setVisitas(v)
       })
       .catch((e: Error) => setError(e.message))
   }, [])
+
+  useEffect(() => {
+    if (!corte) return
+    let vigente = true
+    setReal(null)
+    Promise.all([datos.metasAgentes(corte, false, conSabados), datos.metasAgentes(corte, true, conSabados),
+      datos.metasVisitadores(corte, false, conSabados), datos.metasVisitadores(corte, true, conSabados),
+      datos.metasDiario(corte, conSabados)])
+      .then(([agentes, agentesDia, visitadores, visitadoresDia, diario]) => {
+        if (vigente) setReal({ agentes, agentesDia, visitadores, visitadoresDia, diario })
+      })
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
+  }, [corte, conSabados])
 
   useEffect(() => {
     if (!periodo) return
@@ -91,7 +101,7 @@ export default function MetasCumplimiento() {
     asig.filter((a) => a.usuario_id === uid && a.periodo <= periodo).sort((a, b) => b.periodo.localeCompare(a.periodo))[0] ?? null
 
   const ev = useMemo(() => {
-    if (!usuarios || !gestiones || !visitas || !corte) return []
+    if (!usuarios || !real || !corte) return []
     const base = usuarios.filter((u) => u.tipo === tipo && esAgente(u) && (verInactivos || u.estado === 'activo'))
       .filter((u) => {
         const a = asig.filter((x) => x.usuario_id === u.id && x.periodo <= periodo)
@@ -100,14 +110,36 @@ export default function MetasCumplimiento() {
       })
     const lista = base.map((u) => ({ id: u.id, nombre: u.nombre_mostrado || u.usuario_norm }))
     const norm = new Map(base.map((u) => [u.id, u.usuario_norm] as const))
-    const acum = tipo === 'agente' ? met.realAgentes(gestiones, corte) : met.realVisitadores(visitas, gestiones, corte)
-    const dia = tipo === 'agente' ? met.realAgentes(gestiones, corte, true) : met.realVisitadores(visitas, gestiones, corte, true)
+    const acum = tipo === 'agente' ? met.realAgentes(real.agentes) : met.realVisitadores(real.visitadores)
+    const dia = tipo === 'agente' ? met.realAgentes(real.agentesDia) : met.realVisitadores(real.visitadoresDia)
     const factor = factorProrrateo(`${periodo}-01`, corte)
     return met.evaluar(tipo, lista, metas, acum, dia, norm, factor, UMBRAL_VERDE, UMBRAL_AMARILLO)
-  }, [usuarios, gestiones, visitas, corte, tipo, verInactivos, supervisor, departamento, tramo, metas, asig, periodo]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [usuarios, real, corte, tipo, verInactivos, supervisor, departamento, tramo, metas, asig, periodo]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Embudo del mes a la fecha (modules/metas._embudos): un agente o todo el equipo (agentes con tramo asignado).
+  const quienesEmbudo = useMemo(() => {
+    if (!usuarios) return null
+    const tramoDe = (uid: number) => asig.filter((x) => x.usuario_id === uid && x.periodo <= periodo)
+      .sort((x, y) => y.periodo.localeCompare(x.periodo))[0]?.tramo
+    const equipo = usuarios.filter((u) => u.tipo === 'agente' && esAgente(u) && (verInactivos || u.estado === 'activo')
+      && (tramoDe(u.id) ?? '').trim() !== '')
+    const uno = equipo.find((u) => u.usuario_norm.toLowerCase() === embudo.toLowerCase())
+    return (uno ? [uno] : equipo).map((u) => u.usuario_norm.trim().toLowerCase())
+  }, [usuarios, asig, periodo, verInactivos, embudo]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!corte || !quienesEmbudo) return
+    let vigente = true
+    datos.metasEmbudo(corte, quienesEmbudo, conSabados)
+      .then((e) => vigente && setEmbudoReal(e))
+      .catch((e: Error) => vigente && setError(e.message))
+    return () => {
+      vigente = false
+    }
+  }, [corte, quienesEmbudo, conSabados])
 
   if (error) return <div className="error-pantalla">No se pudieron cargar las metas: {error}</div>
-  if (cargando || !usuarios || !gestiones || !visitas || !corte || !fechaBase) return <p className="vacio">Cargando las metas…</p>
+  if (cargando || !usuarios || !real || !corte || !fechaBase) return <p className="vacio">Cargando las metas…</p>
 
   const factor = factorProrrateo(`${periodo}-01`, corte)
   const ind = indicadores.find((i) => i.clave === indicador) ?? indicadores[0]
@@ -134,19 +166,11 @@ export default function MetasCumplimiento() {
 
   // Embudo del mes a la fecha (modules/metas._embudos): gestiones y cuentas, para el equipo filtrado o un agente.
   const elegido = usuarios.find((u) => u.tipo === 'agente' && esAgente(u) && u.usuario_norm.toLowerCase() === embudo.toLowerCase())
-  // Todo el equipo: todos los agentes, sin los filtros de Supervisor, Departamento y Tramo (como el embudo de Streamlit).
-  const quienes = new Set(
-    (elegido ? [elegido] : usuarios.filter((u) => u.tipo === 'agente' && esAgente(u) && (verInactivos || u.estado === 'activo')))
-      .map((u) => u.usuario_norm.trim().toLowerCase()),
-  )
-  const gEmbudo = gestiones.filter((g) => quienes.has(g.usuario.trim().toLowerCase()) && g.fecha_actividad.slice(0, 10) <= corte)
-  const contar = (xs: datos.GestionMes[], pred: (g: datos.GestionMes) => boolean) => new Set(xs.filter(pred).map((g) => g.credito)).size
+  const e = embudoReal
   const etapasGestiones = ['Gestiones', 'Con contacto', 'RPC', 'Promesas']
-  const valoresGestiones = [gEmbudo.length, gEmbudo.reduce((a, g) => a + g.contacto, 0), gEmbudo.reduce((a, g) => a + g.rpc, 0),
-    gEmbudo.reduce((a, g) => a + g.promesa_catalogo, 0)]
+  const valoresGestiones = e ? [e.gestiones, e.contactos, e.rpc, e.promesas] : [0, 0, 0, 0]
   const etapasCuentas = ['Cuentas gestionadas', 'Con contacto', 'Con RPC', 'Con promesa']
-  const valoresCuentas = [contar(gEmbudo, (g) => g.gestionada === 1), contar(gEmbudo, (g) => g.contacto === 1),
-    contar(gEmbudo, (g) => g.rpc === 1), contar(gEmbudo, (g) => g.promesa_catalogo === 1)]
+  const valoresCuentas = e ? [e.cuentas_gestionadas, e.cuentas_contacto, e.cuentas_rpc, e.cuentas_promesa] : [0, 0, 0, 0]
   const colores = ['#06255B', '#4B9D45', '#F2C20C', '#4B9D45']
   const embudoFig = (etapas: string[], valores: number[]): Data[] => [{
     type: 'funnel', y: etapas, x: valores, textinfo: 'value+percent initial', marker: { color: colores },
@@ -158,8 +182,8 @@ export default function MetasCumplimiento() {
       return { ...u, nombre: u.nombre_mostrado || u.usuario_norm, departamento: a?.departamento ?? null, tramo: a?.tramo ?? null, supervisor: a?.supervisor ?? null }
     })
     .filter((u) => (!supervisor || u.supervisor === supervisor) && (!departamento || u.departamento === departamento) && (!tramo || u.tramo === tramo)))
-  const diasDia = met.diasLaborables(gestiones, periodo, corte, PESOS_DIAS)
-  const diario = met.cumplimientoDiario(gestiones, agentesFiltrados.map((u) => ({ id: u.id, norm: u.usuario_norm.toLowerCase() })),
+  const diasDia = met.diasLaborables(real.diario, corte, PESOS_DIAS)
+  const diario = met.cumplimientoDiario(real.diario, agentesFiltrados.map((u) => ({ id: u.id, norm: u.usuario_norm.toLowerCase() })),
     metas, diasDia, medidaDia, PESOS_DIAS)
   const hayMetaDia = [...diario.habil.values()].some((v) => v !== null)
   const porcentajeDia = porcentaje && hayMetaDia
@@ -417,7 +441,7 @@ export default function MetasCumplimiento() {
               opciones={[{ valor: '', etiqueta: 'Todo el equipo' }, ...usuarios.filter((u) => u.tipo === 'agente' && esAgente(u) && u.estado === 'activo')
                 .map((u) => ({ valor: u.usuario_norm, etiqueta: u.nombre_mostrado || u.usuario_norm }))]} />
           </div>
-          {gEmbudo.length === 0 ? <Nota tipo="alerta" texto="Sin gestiones para el embudo con esta selección." /> : (
+          {!e || e.gestiones === 0 ? <Nota tipo="alerta" texto="Sin gestiones para el embudo con esta selección." /> : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
               <div>
                 <Titulo texto="En gestiones" />

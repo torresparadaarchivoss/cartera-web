@@ -580,6 +580,65 @@ export async function gestionDiaria(fecha: string, o: OpcionesGestion, f: Filtro
   })) as GestionDia[]
 }
 
+// Metas y cumplimiento (services/targets_engine del Streamlit), calculado en Supabase sobre mart_actividad_gestion y
+// mart_actividad_visita (sin número de crédito).
+export interface RealAgente {
+  usuario: string
+  gestiones: number
+  creditos_gestionados: number
+  contactos: number
+  rpc: number
+  promesas: number
+  prp: number
+  monto_prometido: number
+  monto_pagado: number
+}
+
+export interface RealVisitador {
+  usuario: string
+  visitas: number
+  creditos_visitados: number
+  dias_activos: number
+  kilometros: number
+  prp: number
+}
+
+export interface ActividadDia {
+  usuario: string
+  fecha: string
+  gestiones: number
+  promesas: number
+  prp: number
+}
+
+export interface EmbudoGestion {
+  gestiones: number
+  contactos: number
+  rpc: number
+  promesas: number
+  cuentas_gestionadas: number
+  cuentas_contacto: number
+  cuentas_rpc: number
+  cuentas_promesa: number
+}
+
+export async function metasAgentes(fecha: string, soloDia: boolean, conSabado: boolean): Promise<RealAgente[]> {
+  return lanzar(await supabase.rpc('mart_metas_agentes', { p_fecha: fecha, p_solo_dia: soloDia, p_con_sabado: conSabado }))
+}
+
+export async function metasVisitadores(fecha: string, soloDia: boolean, conSabado: boolean): Promise<RealVisitador[]> {
+  return lanzar(await supabase.rpc('mart_metas_visitadores', { p_fecha: fecha, p_solo_dia: soloDia, p_con_sabado: conSabado }))
+}
+
+export async function metasDiario(fecha: string, conSabado: boolean): Promise<ActividadDia[]> {
+  return lanzar(await supabase.rpc('mart_metas_diario', { p_fecha: fecha, p_con_sabado: conSabado }))
+}
+
+export async function metasEmbudo(fecha: string, usuarios: string[], conSabado: boolean): Promise<EmbudoGestion> {
+  const filas = lanzar(await supabase.rpc('mart_metas_embudo', { p_fecha: fecha, p_usuarios: usuarios, p_con_sabado: conSabado })) as EmbudoGestion[]
+  return filas[0]
+}
+
 // Ficha de un crédito: su historial de cartera del mes y toda su actividad (lecturas pequeñas, por crédito).
 export interface HistorialCartera {
   f_reporte: string

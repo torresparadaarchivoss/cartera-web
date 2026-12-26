@@ -1,8 +1,7 @@
-import type { GestionMes, VisitaDetalle } from './datos'
-import { kmPorVisitador } from './kilometros'
+import type { ActividadDia, RealAgente, RealVisitador } from './datos'
 
-// Resultado real del mes a la fecha de corte por usuario (services/targets_engine.py: real_agentes y real_visitadores).
-// Pendiente: PRP (con y sin SGL) y monto pagado por gestor, que la base aún no trae.
+// Resultado real del mes a la fecha de corte por usuario (services/targets_engine.py: real_agentes y real_visitadores),
+// calculado en Supabase (mart_metas_*). Aquí solo se arma el mapa por usuario y se compara con las metas.
 
 export type TipoMeta = 'agente' | 'visitador'
 
@@ -19,15 +18,16 @@ export const INDICADORES: Record<TipoMeta, Indicador[]> = {
     { clave: 'creditos_gestionados', etiqueta: 'Créditos gestionados', acumulable: true, formato: 'entero' },
     { clave: 'contactos', etiqueta: 'Contactos', acumulable: true, formato: 'entero' },
     { clave: 'rpc', etiqueta: 'RPC', acumulable: true, formato: 'entero' },
-    { clave: 'prp', etiqueta: 'PRP (con SGL)', acumulable: true, formato: 'entero' },
-    { clave: 'promesas', etiqueta: 'Promesas (sin SGL)', acumulable: true, formato: 'entero' },
+    { clave: 'promesas', etiqueta: 'Promesas', acumulable: true, formato: 'entero' },
+    { clave: 'prp', etiqueta: 'PRP', acumulable: true, formato: 'entero' },
     { clave: 'monto_prometido', etiqueta: 'Monto prometido', acumulable: true, formato: 'dinero' },
+    { clave: 'monto_pagado', etiqueta: 'Monto pagado', acumulable: true, formato: 'dinero' },
   ],
   visitador: [
     { clave: 'visitas', etiqueta: 'Visitas', acumulable: true, formato: 'entero' },
     { clave: 'creditos_visitados', etiqueta: 'Créditos únicos visitados', acumulable: true, formato: 'entero' },
     { clave: 'visitas_dia_activo', etiqueta: 'Visitas por día activo', acumulable: false, formato: 'decimal' },
-    { clave: 'prp', etiqueta: 'PRP (con SGL)', acumulable: true, formato: 'entero' },
+    { clave: 'prp', etiqueta: 'PRP', acumulable: true, formato: 'entero' },
     { clave: 'kilometros', etiqueta: 'Kilómetros recorridos', acumulable: true, formato: 'decimal' },
   ],
 }
@@ -37,69 +37,18 @@ export type Real = Record<string, number>
 const normAgente = (u: string) => u.trim().toLowerCase()
 const normVisitador = (u: string) => u.trim().toUpperCase()
 
-export function realAgentes(gestiones: GestionMes[], corte: string, soloDia = false): Map<string, Real> {
-  const hasta = gestiones.filter((g) => (soloDia ? g.fecha_actividad.slice(0, 10) === corte : g.fecha_actividad.slice(0, 10) <= corte))
-  const out = new Map<string, Real>()
-  const get = (u: string) => {
-    const r = out.get(u) ?? { gestiones: 0, creditos_gestionados: 0, contactos: 0, rpc: 0, promesas: 0, prp: 0, monto_prometido: 0 }
-    out.set(u, r)
-    return r
-  }
-  const creditos = new Map<string, Set<string>>()
-  for (const g of hasta) {
-    const u = normAgente(g.usuario)
-    const r = get(u)
-    r.gestiones += 1
-    r.contactos += g.contacto
-    r.rpc += g.rpc
-    r.promesas += g.promesa_catalogo
-    r.prp += g.prp
-    if (g.gestionada === 1) {
-      const s = creditos.get(u) ?? new Set<string>()
-      s.add(g.credito)
-      creditos.set(u, s)
-    }
-  }
-  for (const [u, s] of creditos) get(u).creditos_gestionados = s.size
-  // Monto prometido: última promesa de cada crédito, a nombre de quien la registró.
-  const ultima = new Map<string, GestionMes>()
-  for (const g of hasta) {
-    if (!g.promesa) continue
-    const previa = ultima.get(g.credito)
-    if (!previa || g.fecha_actividad > previa.fecha_actividad) ultima.set(g.credito, g)
-  }
-  for (const g of ultima.values()) get(normAgente(g.usuario)).monto_prometido += g.monto_promesa
-  return out
+export function realAgentes(filas: RealAgente[]): Map<string, Real> {
+  return new Map(filas.map((f) => [normAgente(f.usuario), {
+    gestiones: f.gestiones, creditos_gestionados: f.creditos_gestionados, contactos: f.contactos, rpc: f.rpc,
+    promesas: f.promesas, prp: f.prp, monto_prometido: Number(f.monto_prometido), monto_pagado: Number(f.monto_pagado),
+  }] as const))
 }
 
-export function realVisitadores(visitas: VisitaDetalle[], gestiones: GestionMes[], corte: string, soloDia = false): Map<string, Real> {
-  const enFecha = (d: string) => (soloDia ? d === corte : d <= corte)
-  // PRP de un visitador: sus gestiones (con su mismo usuario) con código PRP, como en el Streamlit.
-  const prp = new Map<string, number>()
-  for (const g of gestiones) {
-    if (!enFecha(g.fecha_actividad.slice(0, 10))) continue
-    const u = normAgente(g.usuario)
-    prp.set(u, (prp.get(u) ?? 0) + g.prp)
-  }
-  const hasta = visitas.filter((v) => enFecha(v.fecha_visita.slice(0, 10)))
-  const grupos = new Map<string, VisitaDetalle[]>()
-  for (const v of hasta) {
-    const u = normVisitador(v.visitador)
-    grupos.set(u, [...(grupos.get(u) ?? []), v])
-  }
-  const kmPorV = kmPorVisitador(hasta)
-  const out = new Map<string, Real>()
-  for (const [u, xs] of grupos) {
-    const dias = new Set(xs.map((x) => x.fecha_visita.slice(0, 10))).size
-    out.set(u, {
-      visitas: xs.length,
-      creditos_visitados: new Set(xs.map((x) => x.credito)).size,
-      visitas_dia_activo: dias ? xs.length / dias : 0,
-      kilometros: kmPorV.get(u) ?? 0,
-      prp: prp.get(normAgente(u)) ?? 0,
-    })
-  }
-  return out
+export function realVisitadores(filas: RealVisitador[]): Map<string, Real> {
+  return new Map(filas.map((f) => [normVisitador(f.usuario), {
+    visitas: f.visitas, creditos_visitados: f.creditos_visitados,
+    visitas_dia_activo: f.dias_activos ? f.visitas / f.dias_activos : 0, kilometros: Number(f.kilometros), prp: f.prp,
+  }] as const))
 }
 
 // Cumplimiento = real ÷ meta a la fecha (indicadores mínimos). Sin meta, no hay cumplimiento.
@@ -223,10 +172,10 @@ export function ranking(ev: EvalFila[]): { usuario_id: number; nombre: string; p
 }
 
 // Cumplimiento diario (services/targets_engine.cumplimiento_diario y dias_laborables).
-export const MEDIDAS_DIARIAS: Record<string, { real: 'prp' | 'promesa_catalogo' | 'uno'; base: 'prp' | 'gestion' }> = {
-  'PRP (con SGL)': { real: 'prp', base: 'prp' },
-  'Promesas (sin SGL)': { real: 'promesa_catalogo', base: 'prp' },
-  Gestiones: { real: 'uno', base: 'gestion' },
+// Medida de la tabla diaria (targets_engine.MEDIDAS_DIARIAS): columna que se cuenta y meta diaria que se usa.
+export const MEDIDAS_DIARIAS: Record<string, { real: 'promesas' | 'gestiones'; base: 'prp' | 'gestion' }> = {
+  Promesas: { real: 'promesas', base: 'prp' },
+  Gestiones: { real: 'gestiones', base: 'gestion' },
 }
 
 const FRACCION_DIA_LABORABLE = 0.3
@@ -236,14 +185,11 @@ function diaSemana(iso: string): number {
   return (new Date(a, m - 1, d).getDay() + 6) % 7 // 0 = lunes … 6 = domingo
 }
 
-// Días del mes con actividad del equipo (peso > 0 y al menos el 30 % de los agentes del día con más agentes).
-export function diasLaborables(gestiones: GestionMes[], periodo: string, corte: string, pesos: number[]): string[] {
-  const delMes = gestiones.filter((g) => g.fecha_actividad.slice(0, 7) === periodo)
+// Días del mes con actividad del equipo (targets_engine.dias_laborables): peso > 0 y al menos el 30 % de los agentes del
+// día con más agentes, con todo el mes publicado; luego solo hasta la fecha de seguimiento.
+export function diasLaborables(actividad: ActividadDia[], corte: string, pesos: number[]): string[] {
   const porDia = new Map<string, Set<string>>()
-  for (const g of delMes) {
-    const d = g.fecha_actividad.slice(0, 10)
-    porDia.set(d, (porDia.get(d) ?? new Set<string>()).add(g.usuario.trim().toLowerCase()))
-  }
+  for (const g of actividad) porDia.set(g.fecha, (porDia.get(g.fecha) ?? new Set<string>()).add(normAgente(g.usuario)))
   const maximo = Math.max(0, ...[...porDia.values()].map((s) => s.size))
   return [...porDia.entries()]
     .filter(([d, s]) => s.size >= FRACCION_DIA_LABORABLE * maximo && pesos[diaSemana(d)] > 0 && d <= corte)
@@ -257,7 +203,7 @@ export interface CeldaDia {
 }
 
 export function cumplimientoDiario(
-  gestiones: GestionMes[], agentes: { id: number; norm: string }[], metas: (MetaFila & { derivada?: boolean })[],
+  actividad: ActividadDia[], agentes: { id: number; norm: string }[], metas: (MetaFila & { derivada?: boolean })[],
   dias: string[], medida: string, pesos: number[],
 ): { filas: Map<number, Map<string, CeldaDia>>; habil: Map<number, number | null>; sabado: Map<number, number | null> } {
   const cfg = MEDIDAS_DIARIAS[medida]
@@ -269,11 +215,11 @@ export function cumplimientoDiario(
   const hab = new Map<number, number | null>()
   const sab = new Map<number, number | null>()
   const real = new Map<string, Map<string, number>>()
-  for (const g of gestiones) {
-    const d = g.fecha_actividad.slice(0, 10)
+  for (const g of actividad) {
+    const d = g.fecha
     if (!dias.includes(d)) continue
-    const u = g.usuario.trim().toLowerCase()
-    const v = cfg.real === 'uno' ? 1 : g[cfg.real]
+    const u = normAgente(g.usuario)
+    const v = g[cfg.real]
     const m = real.get(u) ?? new Map<string, number>()
     m.set(d, (m.get(d) ?? 0) + v)
     real.set(u, m)
