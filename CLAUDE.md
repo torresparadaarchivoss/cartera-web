@@ -16,6 +16,9 @@
 - Datos crudos por crédito: ventana rodante de 1 mes (solo el mes en curso); carga desde scripts/ fuera de la app.
 - Historia: marts ya procesados (vistas public.v_mart_*) que publica C:\Users\jctorresp\Videos\plataforma\datos cada hora;
   la web solo los selecciona, sin recalcular reglas (ver Videos/plataforma/ARQUITECTURA.md).
+- Las migraciones del esquema mart (tablas, vistas v_mart_* y funciones mart_*) viven en
+  C:\Users\jctorresp\Videos\plataforma\datos\sql, no en supabase/migrations. Resumen y Cartera leen stock y serie 90+
+  de mart_stock / mart_mora90_serie (misma forma que cartera_stock / cartera_mora90_serie, con respaldo a ellas).
 - Límite del plan gratuito de Supabase: 500 MB.
 - Saldo vencido: no se muestra en la web.
 
