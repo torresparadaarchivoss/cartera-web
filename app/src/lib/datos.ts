@@ -110,7 +110,7 @@ export async function mora90Serie(desde: string, fecha: string, f: Filtros): Pro
 }
 
 export async function porDimension(fecha: string, dim: Dimension, f: Filtros): Promise<FilaGrupo[]> {
-  return lanzar(await supabase.rpc('cartera_por_dimension', { p_fecha: fecha, p_dimension: dim, ...args(f) }))
+  return lanzar(await supabase.rpc('mart_por_dimension', { p_fecha: fecha, p_dimension: dim, ...args(f) }))
 }
 
 export interface FlujoMes {
@@ -137,7 +137,7 @@ export async function pagadoPeriodo(fecha: string, f: Filtros, s: FiltrosSeccion
 }
 
 export async function flujoPorDimension(fecha: string, dim: Dimension, f: Filtros): Promise<FilaFlujoGrupo[]> {
-  return lanzar(await supabase.rpc('cartera_flujo_por_dimension', { p_fecha: fecha, p_dimension: dim, ...args(f) }))
+  return lanzar(await supabase.rpc('mart_flujo_por_dimension', { p_fecha: fecha, p_dimension: dim, ...args(f) }))
 }
 
 export interface Bucket0Desmejora {
@@ -225,7 +225,7 @@ export interface Cohorte {
 }
 
 export async function cohorte(fecha: string, f: Filtros): Promise<Cohorte> {
-  return lanzar(await supabase.rpc('cartera_cohorte', { p_fecha: fecha, ...args(f) }))
+  return lanzar(await supabase.rpc('mart_cohorte', { p_fecha: fecha, ...args(f) }))
 }
 
 export async function flujoMes(fecha: string, f: Filtros): Promise<FlujoMes> {
@@ -235,7 +235,7 @@ export async function flujoMes(fecha: string, f: Filtros): Promise<FlujoMes> {
 }
 
 export async function serie(dim: Dimension, f: Filtros): Promise<PuntoSerie[]> {
-  return lanzar(await supabase.rpc('cartera_serie', { p_dimension: dim, ...args(f) }))
+  return lanzar(await supabase.rpc('mart_serie', { p_dimension: dim, ...args(f) }))
 }
 
 // ----------------------------------------------------------------------------- Recuperación (0017)
@@ -345,7 +345,7 @@ export interface CeldaRoll {
 }
 
 export async function rollRatesGrilla(fecha: string, f: Filtros): Promise<CeldaRoll[]> {
-  return lanzar(await supabase.rpc('roll_rates_grilla', { p_fecha: fecha, ...args(f) }))
+  return lanzar(await supabase.rpc('mart_roll_rates_grilla', { p_fecha: fecha, ...args(f) }))
 }
 
 // ----------------------------------------------------------------------------- Rodamiento real (0020)
