@@ -133,7 +133,7 @@ export interface FilaFlujoGrupo {
 }
 
 export async function pagadoPeriodo(fecha: string, f: Filtros, s: FiltrosSeccion): Promise<number> {
-  return lanzar(await supabase.rpc('cartera_pagado_periodo', { p_fecha: fecha, ...args(f), ...argsSeccion(s) }))
+  return lanzar(await supabase.rpc('mart_pagado_periodo', { p_fecha: fecha, ...args(f), ...argsSeccion(s) }))
 }
 
 export async function flujoPorDimension(fecha: string, dim: Dimension, f: Filtros): Promise<FilaFlujoGrupo[]> {
@@ -176,13 +176,14 @@ function argsSeccion(s: FiltrosSeccion) {
 }
 
 export async function promesaGestores(): Promise<string[]> {
-  return lanzar(await supabase.rpc('promesa_gestores'))
+  return lanzar(await supabase.rpc('mart_promesa_gestores'))
 }
 
-// Tarjetas de Promesas con el filtro «Estado de promesa»: cada promesa cuenta si su estado está en «estados».
-export async function promesasPorEstado(fecha: string, f: Filtros, s: FiltrosSeccion, estados: string[]): Promise<PromesasResumen> {
-  const filas = await lanzar(await supabase.rpc('cartera_promesas_gestion', {
-    p_fecha: fecha, p_estados: estados.length ? estados : null, ...args(f), ...argsSeccion(s),
+// Tarjetas de Promesas: resultados de services/promesas.py del Streamlit (mart_promesas_dia). Sin filtro por estado
+// de promesa (decisión del usuario, 2026-12-25).
+export async function promesasPorEstado(fecha: string, f: Filtros, s: FiltrosSeccion): Promise<PromesasResumen> {
+  const filas = await lanzar(await supabase.rpc('mart_promesas_gestion', {
+    p_fecha: fecha, ...args(f), ...argsSeccion(s),
   })) as { estado: string; cuentas: number; monto: number; saldo: number; promesas: number }[]
   const vacio = (): PromesasEstado => ({ cuentas: 0, monto: 0, saldo: 0, promesas: 0 })
   const out: PromesasResumen = { Vencidas: vacio(), Vigentes: vacio(), 'Promesado del mes': vacio(), 'Del día': vacio() }
@@ -201,8 +202,8 @@ export interface FilaPromesaTabla {
   cartera_saldo: number
 }
 
-export async function promesasTabla(fecha: string, medida: 'monto' | 'saldo', f: Filtros, s: FiltrosSeccion, estados: string[]): Promise<FilaPromesaTabla[]> {
-  return lanzar(await supabase.rpc('cartera_promesas_tabla_gestion', { p_fecha: fecha, p_medida: medida, p_estados: estados.length ? estados : null, ...args(f), ...argsSeccion(s) }))
+export async function promesasTabla(fecha: string, medida: 'monto' | 'saldo', f: Filtros, s: FiltrosSeccion): Promise<FilaPromesaTabla[]> {
+  return lanzar(await supabase.rpc('mart_promesas_tabla', { p_fecha: fecha, p_medida: medida, ...args(f), ...argsSeccion(s) }))
 }
 
 export interface PuntoPromesaDia {
@@ -212,8 +213,8 @@ export interface PuntoPromesaDia {
   promesas_dia: number
 }
 
-export async function promesasSerie(fecha: string, f: Filtros, s: FiltrosSeccion, estados: string[]): Promise<PuntoPromesaDia[]> {
-  return lanzar(await supabase.rpc('cartera_promesas_serie_gestion', { p_fecha: fecha, p_estados: estados.length ? estados : null, ...args(f), ...argsSeccion(s) }))
+export async function promesasSerie(fecha: string, f: Filtros, s: FiltrosSeccion): Promise<PuntoPromesaDia[]> {
+  return lanzar(await supabase.rpc('mart_promesas_serie', { p_fecha: fecha, ...args(f), ...argsSeccion(s) }))
 }
 
 export interface Cohorte {

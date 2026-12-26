@@ -11,7 +11,8 @@ import { MultiSelect, SelectBox } from './Selectores'
 // Sección Promesas de Resumen gerencial (services/promesas.py): filtros propios (supervisor, usuario asignado y
 // Cuentas Top) que se suman a los globales.
 
-const ORDEN_FILAS = ['0 (desmejora)', '1', '2', '3', '4', '5', '6', 'Legal', 'Sin referencia']
+// Mismas filas y orden que services/promesas.FILAS del Streamlit (incluye «0 (al día)» para cuadrar los totales).
+const ORDEN_FILAS = ['0 (desmejora)', '0 (al día)', '1', '2', '3', '4', '5', '6', 'Legal', 'Sin referencia']
 
 const MEDIDAS = { 'Monto promesado': 'monto', 'Saldo del crédito': 'saldo' } as const
 type Medida = keyof typeof MEDIDAS
@@ -35,7 +36,6 @@ export default function Promesas({ corte, filtros }: Props) {
   const [gestores, setGestores] = useState<string[]>([])
   const [errorGestores, setErrorGestores] = useState<string | null>(null)
   const nombres = useNombres()
-  const [estPro, setEstPro] = useState<string[]>([])
   const { opciones } = useDatos()
 
   useEffect(() => {
@@ -50,30 +50,30 @@ export default function Promesas({ corte, filtros }: Props) {
 
   useEffect(() => {
     let vigente = true
-    datos.promesasPorEstado(corte, filtros, sec, estPro)
+    datos.promesasPorEstado(corte, filtros, sec)
       .then((r) => vigente && setResumen(r))
       .catch((e: Error) => vigente && setError(e.message))
     datos.pagadoPeriodo(corte, filtros, sec)
       .then((p) => vigente && setPagado(p))
       .catch((e: Error) => vigente && setError(e.message))
-    datos.promesasTabla(corte, MEDIDAS[medida], filtros, sec, estPro)
+    datos.promesasTabla(corte, MEDIDAS[medida], filtros, sec)
       .then((t) => vigente && setTabla(t))
       .catch((e: Error) => vigente && setError(e.message))
     return () => {
       vigente = false
     }
-  }, [corte, filtros, medida, sec, estPro])
+  }, [corte, filtros, medida, sec])
 
   useEffect(() => {
     let vigente = true
     setErrorSerie(null)
-    datos.promesasSerie(corte, filtros, sec, estPro)
+    datos.promesasSerie(corte, filtros, sec)
       .then((s) => vigente && setSerie(s))
       .catch((e: Error) => vigente && setErrorSerie(e.message))
     return () => {
       vigente = false
     }
-  }, [corte, filtros, sec, estPro])
+  }, [corte, filtros, sec])
 
   const filas = useMemo(() => {
     if (!tabla) return []
@@ -85,8 +85,7 @@ export default function Promesas({ corte, filtros }: Props) {
   const medidaTexto = medida.toLowerCase()
   const tot = (k: keyof FilaPromesaTabla) => filas.reduce((a, f) => a + (f[k] as number), 0)
   const totVig = tot('vigentes')
-  const totVigSaldo = tot('vigentes_saldo')
-  const totCartera = tot('cartera_saldo')
+  const totMes = tot('promesado_mes')
   const totVenc = tot('vencidas')
 
   const kpi = (e: keyof PromesasResumen, etiqueta: string, tono: 'info' | 'neutro' | 'bueno' = 'neutro') => {
@@ -127,8 +126,6 @@ export default function Promesas({ corte, filtros }: Props) {
           formato={(v) => v || '(sin dato)'} onChange={(v) => setSec({ ...sec, supervisor: v })} />
         <MultiSelect etiqueta="Usuario asignado" opciones={gestores} valor={sec.gestor}
           formato={(v) => nombreDe(nombres, v)} onChange={(v) => setSec({ ...sec, gestor: v })} />
-        <MultiSelect etiqueta="Estado de promesa" opciones={["Cumplida", "Incumplida", "Pendiente"]} valor={estPro}
-          onChange={setEstPro} placeholder="Todas" />
         <SelectBox etiqueta="Cuentas Top" opciones={[
           { valor: 'Todas', etiqueta: 'Todas' },
           { valor: 'Solo Cuentas Top', etiqueta: 'Solo Cuentas Top' },
@@ -152,18 +149,18 @@ export default function Promesas({ corte, filtros }: Props) {
 
       {tabla && <Tabla
         titulo={`Promesas por bucket de inicio · ${medidaTexto} al ${fecha(corte)}`}
-        ayuda="Filas: bucket de inicio del mes (mora de referencia del loantape). Del bucket 0 solo las cuentas que hoy están en mora («0 (desmejora)»). % de cartera de las promesas activas (en saldo) = saldo de las promesas activas ÷ saldo de la cartera del bucket al corte. La fila «0 (al día)» cuenta en las tarjetas pero no en la tabla; por eso el total de la tabla puede ser menor que el saldo de la tarjeta."
+        ayuda="Filas: bucket de inicio del mes (mora de referencia del loantape); el bucket 0 se separa en «0 (desmejora)» (hoy en mora) y «0 (al día)», así los totales cuadran con las tarjetas. % vigentes = promesas activas ÷ promesado del mes, en la misma medida (como el Streamlit)."
         etiquetaFila="Bucket de inicio"
         cabeceras={[
           { etiqueta: 'Vencidas', formato: (x) => dinero(x) },
           { etiqueta: 'Promesas activas', formato: (x) => dinero(x) },
-          { etiqueta: '% de cartera de las promesas activas (en saldo)', formato: (x) => pct(x) },
+          { etiqueta: '% vigentes', formato: (x) => pct(x) },
         ]}
         filas={filas.map((f) => ({
           etiqueta: f.fila,
-          valores: [f.vencidas, f.vigentes, f.cartera_saldo ? f.vigentes_saldo / f.cartera_saldo : null],
+          valores: [f.vencidas, f.vigentes, f.promesado_mes ? f.vigentes / f.promesado_mes : null],
         }))}
-        total={{ etiqueta: 'Total', valores: [totVenc, totVig, totCartera ? totVigSaldo / totCartera : null] }}
+        total={{ etiqueta: 'Total', valores: [totVenc, totVig, totMes ? totVig / totMes : null] }}
       />}
 
       {errorSerie && <div className="error-pantalla">La tendencia por día no se pudo cargar: {errorSerie}</div>}
