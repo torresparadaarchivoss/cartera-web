@@ -1,422 +1,275 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useDatos } from '../lib/contexto'
-import * as datos from '../lib/datos'
-import type { CoreoEpisodio, CoreoFpdFila } from '../lib/datos'
-import * as adm from '../lib/administracion'
-import { dinero, entero, fecha, pct } from '../lib/formato'
-import { FilaKpi, Kpi, Nota, Plot, Tabla, Titulo, Ayuda } from '../components/Bloques'
-import { MultiSelect, SelectBox } from '../components/Selectores'
-import { descargarExcel } from '../lib/exportar'
 import * as co from '../lib/coreografias'
-import type { Data, Layout } from 'plotly.js'
+import type { CosechaFpd, FilaCoreo, MetaCoreo, Vuelta } from '../lib/coreografias'
+import { dinero, entero, fecha, pct } from '../lib/formato'
+import { FilaKpi, Kpi, Nota, Tabla, Titulo, Ayuda } from '../components/Bloques'
+import { MultiSelect, Radios, SelectBox } from '../components/Selectores'
+import { descargarExcel } from '../lib/exportar'
 
-// Coreografías de gestión (modules/coreografias.py). Los episodios y la cosecha FPD los calcula el motor del Streamlit
-// en la carga mensual; aquí solo se agregan. Filtros globales: supervisor y tipo de crédito.
+// Coreografías de gestión (modules/coreografias.construir del Streamlit, regla vigente del commit d63d69d). Todo llega
+// evaluado al corte del último día (mart_coreo_vueltas, mart_coreo_fpd, mart_coreo_meta); la página filtra y recalcula
+// los % con la misma fórmula del Streamlit (services/coreografias._fila).
 
-const DESGLOSES = ['Segmento', 'Gestor', 'Supervisor', 'Semana del día 1', 'Clase de crédito'] as const
-type Desglose = (typeof DESGLOSES)[number]
-
-// Lunes de la semana de una fecha AAAA-MM-DD (la semana del tablero va de lunes a domingo).
-// La columna semana de la base es la misma para todos los episodios del mes (el mes de entrada), así que la
-// agrupación por semana usa el día 1 de cada coreografía, que sí varía dentro del mes.
-function semanaDe(iso: string): string {
-  const d = new Date(`${iso}T12:00:00`)
-  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
-  const dos = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`
+const DESGLOSES: Record<string, (r: Vuelta) => string> = {
+  Segmento: (r) => r.segmento, Gestor: (r) => r.gestor_nombre, Supervisor: (r) => r.supervisor,
+  'Semana del día 1': (r) => (r.semana ? fecha(r.semana) : ''), 'Clase de crédito': (r) => r.clase,
 }
+const VER = ['En mora', 'Recuperadas'] as const
 
-// Orden de prioridad de seguimiento: primero lo urgente.
-const ORDEN_ACCION: Record<string, number> = { Urgente: 0, 'Visitar hoy': 1, 'Llamar hoy': 2, 'Sin acción hoy': 3 }
-
-const CLAVE_DESGLOSE: Record<Desglose, (x: CoreoEpisodio) => string> = {
-  Segmento: (x) => x.segmento ?? '',
-  Gestor: (x) => x.gestor ?? '',
-  Supervisor: (x) => x.supervisor ?? '',
-  'Semana del día 1': (x) => (x.dia1 ? fecha(semanaDe(x.dia1)) : ''),
-  'Clase de crédito': (x) => x.clase ?? '',
-}
+const tono = (x: number | null, verde: number, amarillo: number) =>
+  x === null ? 'neutro' : x >= verde ? 'bueno' : x >= amarillo ? 'alerta' : 'malo'
+const vacioSiPlazo = (s: string) => (s === co.PENDIENTE ? '' : s)
 
 export default function CoreografiasGestion() {
-  const { fecha: corte, filtros, cargando } = useDatos()
-  const periodo = corte ? corte.slice(0, 7) : ''
-  const [episodios, setEpisodios] = useState<CoreoEpisodio[] | null>(null)
-  const [fpd, setFpd] = useState<CoreoFpdFila[] | null>(null)
-  const [config, setConfig] = useState<Record<string, number> | null>(null)
-  const [presupuesto, setPresupuesto] = useState<number | null>(null)
-  const [usuarios, setUsuarios] = useState<Map<string, string>>(new Map())
-  const [roles, setRoles] = useState<Map<string, string>>(new Map())
-  const [gestiones, setGestiones] = useState<datos.GestionMes[] | null>(null)
+  const [vueltas, setVueltas] = useState<Vuelta[] | null>(null)
+  const [cosecha, setCosecha] = useState<CosechaFpd[]>([])
+  const [meta, setMeta] = useState<MetaCoreo | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [segmentos, setSegmentos] = useState<string[]>([])
-  const [desglose, setDesglose] = useState<Desglose>('Segmento')
+  const [estados, setEstados] = useState<string[]>([])
+  const [gestores, setGestores] = useState<string[]>([])
+  const [supervisores, setSupervisores] = useState<string[]>([])
+  const [acciones, setAcciones] = useState<string[]>([])
+  const [ver, setVer] = useState<(typeof VER)[number]>('En mora')
+  const [desglose, setDesglose] = useState('Segmento')
 
-  // Episodios y cosecha del periodo que se ve (no del anterior): al cambiar de mes se vacían y se vuelven a leer.
   useEffect(() => {
-    if (!periodo) return
-    setEpisodios(null)
-    setFpd(null)
-    setError(null)
     let vigente = true
-    Promise.all([datos.coreoEpisodios(periodo), datos.coreoFpd(periodo), adm.usuarios()])
-      .then(([e, f, u]) => {
+    co.cargar()
+      .then(({ vueltas: v, fpd, meta: m }) => {
         if (!vigente) return
-
-        setEpisodios(e)
-        setFpd(f)
-        setUsuarios(new Map(u.map((x) => [x.usuario_norm.toLowerCase(), x.nombre_mostrado || x.usuario_norm] as const)))
-        setRoles(new Map(u.map((x) => [x.usuario_norm.toLowerCase(), x.rol ?? 'agente'] as const)))
+        setVueltas(v)
+        setCosecha(fpd)
+        setMeta(m)
       })
       .catch((e: Error) => vigente && setError(e.message))
     return () => {
       vigente = false
     }
-  }, [periodo])
-
-  useEffect(() => {
-    datos.gestionesMes().then(setGestiones).catch((e: Error) => setError(e.message))
   }, [])
 
-  useEffect(() => {
-    if (!periodo) return
-    let vigente = true
-    Promise.all([datos.coreoConfig(periodo), adm.presupuestoFpd()])
-      .then(([c, p]) => {
-        if (!vigente) return
-        setConfig(c)
-        const mes = p.find((x) => x.mes === periodo)
-        setPresupuesto(mes ? Number(mes.valor) : null)
-      })
-      .catch((e: Error) => vigente && setError(e.message))
-    return () => {
-      vigente = false
-    }
-  }, [periodo])
-
-  const filtrados = useMemo(() => {
-    if (!episodios) return []
-    const sup = filtros?.supervisor ?? []
-    const tc = filtros?.tipo_credito ?? []
-    return episodios.filter((x) => (!sup.length || sup.includes(x.supervisor ?? '')) &&
-      (!tc.length || tc.includes(x.tipo_credito ?? '')) && (!segmentos.length || segmentos.includes(x.segmento ?? '')))
-  }, [episodios, filtros, segmentos])
+  const x = useMemo(() => (vueltas ?? []).filter((r) =>
+    (!segmentos.length || segmentos.includes(r.segmento)) && (!estados.length || estados.includes(r.estado))
+    && (!gestores.length || gestores.includes(r.gestor_nombre)) && (!supervisores.length || supervisores.includes(r.supervisor))
+    && (!acciones.length || acciones.includes(r.accion))), [vueltas, segmentos, estados, gestores, supervisores, acciones])
 
   if (error) return <div className="error-pantalla">No se pudieron cargar las coreografías: {error}</div>
-  if (cargando || !episodios || !fpd || !config || !corte) return <p className="vacio">Cargando las coreografías…</p>
+  if (!vueltas || !meta) return <p className="vacio">Cargando las coreografías…</p>
 
-  const umbralVerde = config.umbral_verde ?? 0.9
-  const tono = (x: number | null) => (x === null ? 'neutro' : x >= umbralVerde ? 'bueno' : 'malo')
-  const total = co.fila(filtrados)
-  const nombreGestor = (g: string) => usuarios.get(g.toLowerCase()) ?? g
+  const verde = meta.umbral_verde
+  const amarillo = meta.umbral_amarillo
+  const opcGestor = [...new Set(vueltas.map((r) => r.gestor_nombre).filter(Boolean))].sort()
+  const opcSup = [...new Set(vueltas.map((r) => r.supervisor).filter(Boolean))].sort()
 
-  const grupos = co.agrupar(filtrados, CLAVE_DESGLOSE[desglose])
-  const filasDesglose = [...grupos.entries()].sort((a, b) => b[1].episodios - a[1].episodios).map(([k, f]) => ({
-    etiqueta: desglose === 'Gestor' ? nombreGestor(k) : k,
-    valores: [f.episodios, f.saldo, f.pasos.coreografia, f.pasos.paso_gestion_d1, f.pasos.paso_visita,
-      f.pasos.paso_promesa_pago, f.pctRecuperados, f.alertas],
-  }))
+  const filtros = (
+    <div className="dc-tarjeta">
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
+        <MultiSelect etiqueta="Segmento" opciones={co.SEGMENTOS} valor={segmentos} onChange={setSegmentos} placeholder="Todos los segmentos" />
+        <MultiSelect etiqueta="Estado" opciones={co.ESTADOS} valor={estados} onChange={setEstados} placeholder="Todos los estados" />
+        <MultiSelect etiqueta="Gestor" opciones={opcGestor} valor={gestores} onChange={setGestores} placeholder="Todos los gestores" />
+        <MultiSelect etiqueta="Supervisor" opciones={opcSup} valor={supervisores} onChange={setSupervisores} placeholder="Todos" />
+        <MultiSelect etiqueta="Acción" opciones={co.ORDEN_ACCION} valor={acciones} onChange={setAcciones} placeholder="Todas" />
+        <Radios etiqueta="Cuentas" opciones={[...VER]} valor={ver} onChange={setVer} />
+      </div>
+    </div>
+  )
 
-  // Por semana (lunes a domingo) del día 1 de la coreografía: episodios, cumplimiento y recuperación.
-  const semanas = [...new Set(filtrados.map((x) => (x.dia1 ? semanaDe(x.dia1) : '')))].filter(Boolean).sort()
-  const porSemana = semanas.map((s) => co.fila(filtrados.filter((x) => x.dia1 && semanaDe(x.dia1) === s)))
-  const etiquetasSemana = semanas.map((s) => `Sem. ${fecha(s)}`)
-  const grafico: Data[] = [
-    { type: 'bar', name: 'Episodios', x: etiquetasSemana, y: porSemana.map((f) => f.episodios), marker: { color: '#93BF02' } } as unknown as Data,
-    { type: 'scatter', mode: 'lines+markers', name: '% coreografía', x: etiquetasSemana,
-      y: porSemana.map((f) => f.pasos.coreografia), yaxis: 'y2', line: { color: '#06255B', width: 2 } } as unknown as Data,
-    { type: 'scatter', mode: 'lines+markers', name: '% recuperados', x: etiquetasSemana,
-      y: porSemana.map((f) => f.pctRecuperados), yaxis: 'y2', line: { color: '#4B9D45', width: 2, dash: 'dot' } } as unknown as Data,
-  ]
+  const encabezado = (
+    <>
+      <h1 style={{ marginBottom: 6 }}>Coreografía de gestión</h1>
+      <p className="dc-desc">Corte del {fecha(meta.f_reporte)}: cuentas en coreografía desde el {fecha(meta.inicio)}, el
+        cumplimiento del proceso, lo que se recuperó y la lista de cuentas que siguen sin pagar.</p>
+      <div className="dc-nota-tip"><Ayuda texto={meta.ayuda} /></div>
+    </>
+  )
 
-  const fuera = filtrados.filter((x) => x.coreografia === co.NO_CUMPLE || (x.estado === co.ABIERTO && x.alerta_sin_gestion))
-    .sort((a, b) => (b.dias_desde_fallo ?? -1) - (a.dias_desde_fallo ?? -1))
+  const fpd = bloqueFpd(cosecha, meta, supervisores, gestores)
 
-  // Prioridades de seguimiento: coreografía cumplida o incumplida, y el crédito todavía no se ha recuperado.
-  const prioridades = filtrados
-    .filter((x) => x.estado !== co.RECUPERADO && (x.coreografia === co.CUMPLE || x.coreografia === co.NO_CUMPLE))
-    .sort((a, b) => (ORDEN_ACCION[a.accion ?? ''] ?? 9) - (ORDEN_ACCION[b.accion ?? ''] ?? 9) ||
-      (b.saldo_entrada ?? 0) - (a.saldo_entrada ?? 0))
-
-  // FPD por clase: solo filtra por supervisor. La cosecha no trae tipo de crédito ni segmento, así que el filtro de
-  // Segmento (episodios) no aplica aquí. El segmento «FPD» de los episodios es otra población.
-  const sup = filtros?.supervisor ?? []
-  const fpdFiltrado = fpd.filter((x) => !sup.length || sup.includes(x.supervisor ?? ''))
-  const fechaMedida = fpdFiltrado[0]?.fecha_evaluacion ?? null
-  const clases = [...new Set(fpdFiltrado.map((x) => x.clase ?? ''))].sort()
-  const fpdTotal = co.fpdResumen(fpdFiltrado, presupuesto)
-
-  const descargarTodo = () => {
-    const hojaFuera = fuera.map((x) => ({
-      Crédito: x.credito, Segmento: x.segmento ?? '', Clase: x.clase ?? '', Gestor: nombreGestor(x.gestor ?? ''),
-      Supervisor: x.supervisor ?? '', Entrada: x.fecha_entrada, Estado: x.estado ?? '', Coreografía: x.coreografia ?? '',
-      'Paso fallido': x.paso_fallido ?? 'Días sin gestión', 'Días desde el fallo': x.dias_desde_fallo ?? '',
-      'Días sin gestión (máx.)': x.dias_sin_gestion_max ?? '', 'Saldo de entrada': x.saldo_entrada ?? '',
-    }))
-    const hojaFpd = fpdFiltrado.map((x) => ({
-      Crédito: x.credito, Clase: x.clase ?? '', Supervisor: x.supervisor ?? '', Gestor: nombreGestor(x.gestor ?? ''),
-      'Fecha de renovación': x.fecha_renov ?? '', 'Primera cuota': x.primera_cuota ?? '', 'Día medido': x.fecha_evaluacion ?? '',
-      'Venció el día medido': x.vence_corte ? 'Sí' : 'No', FPD: x.fpd ? 'Sí' : 'No', 'Monto pagaré': x.saldopagare ?? '',
-    }))
-    descargarExcel(`coreografias_${periodo}.xlsx`, [{ nombre: 'Fuera de coreografía', filas: hojaFuera }, { nombre: 'Cosecha FPD', filas: hojaFpd }])
+  if (x.length === 0) {
+    return <>{encabezado}{filtros}<Nota tipo="alerta" texto="No hay cuentas en coreografía con los filtros seleccionados." />{fpd}</>
   }
+
+  const tot = co.fila(x)
+  const u = x.filter((r) => r.es_ultima === 1) // una fila por cuenta; x tiene una por vuelta
+  const rc = u.filter((r) => r.recup_cierre === 1)
+  const ab = u.filter((r) => r.estado !== co.RECUPERADO)
+  const av = u.filter((r) => r.alerta_visita)
+  const suma = (xs: Vuelta[]) => xs.reduce((a, r) => a + r.saldo_entrada, 0)
+  const nCumple = x.filter((r) => r.coreografia === co.CUMPLE).length
+  const nNo = x.filter((r) => r.coreografia === co.NO_CUMPLE).length
+  const nPlazo = x.filter((r) => r.coreografia === co.PENDIENTE).length
+
+  // Tabla de pasos (modules/coreografias._tabla_pasos): las cuatro columnas suman las vueltas del paso.
+  const filasPasos = co.PASOS_TABLA.map(([k, etq]) => {
+    const base = k === 'intensidad_estado' ? x.filter((r) => co.SEG_INTENSIDAD.includes(r.segmento)) : x
+    const cu = base.filter((r) => r[k] === co.CUMPLE).length
+    const nc = base.filter((r) => r[k] === co.NO_CUMPLE).length
+    const pe = base.filter((r) => r[k] === co.PENDIENTE).length
+    return { etiqueta: etq, valores: [cu, nc, pe, base.length - cu - nc - pe, cu + nc ? cu / (cu + nc) : null] }
+  })
+
+  // Cuentas (modules/coreografias._tabla_episodios): por atender o recuperadas; urgentes primero y luego por saldo.
+  const rango = new Map(co.ORDEN_ACCION.map((a, i) => [a, i]))
+  const vista = u.filter((r) => (ver === 'Recuperadas' ? r.estado === co.RECUPERADO : r.estado !== co.RECUPERADO))
+    .sort((a, b) => (rango.get(a.accion) ?? 9) - (rango.get(b.accion) ?? 9) || Number(b.alerta_visita) - Number(a.alerta_visita)
+      || b.saldo_entrada - a.saldo_entrada)
+  const estadoPromesa = (r: Vuelta) => (!r.ult_promesa ? 'Sin promesa' : r.estado_promesa_ult || 'Sin dato')
+
+  const filaExcel = (r: Vuelta) => ({
+    Acción: r.accion, Alerta: r.alerta, Crédito: r.credito, Segmento: r.segmento, Vuelta: r.vuelta,
+    'Saldo de entrada': r.saldo_entrada, 'Bucket inicial': r.bucket_inicio, 'Bucket actual': r.bucket_actual,
+    'Días de mora hoy': r.dias_mora_hoy, 'Bucket máximo del mes': r.bucket_max_mes, 'Estado actual': r.estado,
+    'Entrada en mora': r.fecha_entrada, 'Día 1': r.dia1, 'Límite visita': r.limite_visita, Coreografía: r.coreografia,
+    'Paso fallido': r.paso_fallido, 'Días desde el fallo': r.dias_desde_fallo, 'Días sin gestión (máx.)': r.dias_sin_gestion_max,
+    'Gestión CC día 1': vacioSiPlazo(r.paso_gestion_d1), 'Gestiones por día hábil (FPD y PD, mín. 2)': r.intensidad_fpd,
+    'Acuerdo día 1': vacioSiPlazo(r.paso_acuerdo_d1), 'Visita a tiempo': vacioSiPlazo(r.paso_visita),
+    'Última promesa (fecha de pago)': r.ult_promesa, 'Vence promesa': r.vence_promesa, 'Promesa (por mejora)': r.estatus_promesa,
+    'Estado de la promesa (MCCOLLECT)': estadoPromesa(r), 'Falta para decidir': r.paso_a_realizar,
+    'Último pago (fecha)': r.ult_pago_fecha, 'Monto último pago': r.ult_pago_monto, 'Canal último pago': r.ult_pago_canal,
+    'Condonación (fecha)': r.condonacion_fecha, 'Monto condonado': r.condonacion_monto, 'Última gestión': r.ult_gestion,
+    'Última visita': r.ult_visita, 'Gestor asignado': r.gestor_nombre, Supervisor: r.supervisor,
+  })
+  const descargar = () => descargarExcel(`coreografias_${meta.f_reporte}.xlsx`, [
+    { nombre: 'Cuentas', filas: vista.map(filaExcel) },
+    { nombre: 'Vueltas', filas: [...x].sort((a, b) => a.credito.localeCompare(b.credito) || a.vuelta - b.vuelta).map((r) => ({
+      Crédito: r.credito, Segmento: r.segmento, Vuelta: r.vuelta, 'Vueltas del mes': r.vueltas, Empieza: r.fecha_entrada,
+      'Día 1': r.dia1, 'Límite visita': r.limite_visita, 'Gestión CC día 1': r.paso_gestion_d1, 'Visita a tiempo': r.paso_visita,
+      Coreografía: r.coreografia, 'Paso fallido': r.paso_fallido, Estado: r.estado, 'Gestor asignado': r.gestor_nombre,
+      Supervisor: r.supervisor })) },
+  ])
+
+  // Desglose (modules/coreografias._desglose): Total recalculado, no suma de filas.
+  const valoresFila = (f: FilaCoreo) => [f.episodios, f.vueltas, f.abiertos, f.recuperados, f.saldo,
+    ...co.PASOS.map(([, etq]) => f.pct[etq]), f.pendientes, f.alertasSinGestion, f.alertasVisita, f.pctRecuperados, f.efectividad]
+  const ent = (v: number | null) => entero(v ?? 0)
+  const por = (v: number | null) => pct(v)
+  const cabDesglose = [
+    { etiqueta: 'Episodios', formato: ent }, { etiqueta: 'Vueltas', formato: ent }, { etiqueta: 'Abiertos', formato: ent },
+    { etiqueta: 'Recuperados', formato: ent }, { etiqueta: 'Saldo de entrada', formato: (v: number | null) => dinero(v) },
+    ...co.PASOS.map(([, etq]) => ({ etiqueta: etq, formato: por })),
+    { etiqueta: 'Pendientes', formato: ent }, { etiqueta: 'Alertas sin gestión', formato: ent },
+    { etiqueta: 'Alertas de visita', formato: ent }, { etiqueta: '% recuperados', formato: por },
+    { etiqueta: 'Efectividad total', formato: por },
+  ]
+  const grupos = co.agrupar(x, DESGLOSES[desglose])
+    .sort((a, b) => (desglose === 'Segmento' ? co.SEGMENTOS.indexOf(a[0]) - co.SEGMENTOS.indexOf(b[0]) : a[0].localeCompare(b[0])))
 
   return (
     <>
-      <h1 style={{ marginBottom: 6 }}>Coreografías de gestión</h1>
-      <p className="dc-desc">
-        Cumplimiento de la coreografía desde el primer día en mora (FPD, Prórroga y PYME) y FPD por cosecha contra presupuesto.
-      </p>
-      <Nota texto={`Episodios que entran en mora del ${fecha(`${periodo}-01`)} al ${fecha(corte)}. Calculados en la carga mensual con el motor del tablero; la mora del cierre anterior viene del loantape (días de mora de inicio).`} />
-
-      {episodios.length === 0 && (
-        <Nota tipo="alerta" texto={`Todavía no hay episodios cargados para ${periodo}. Se cargan con la carga del mes; si ya pasó la hora, pedí una carga con «Cargar ahora».`} />
-      )}
-
-      <div className="dc-tarjeta">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
-          <MultiSelect etiqueta="Segmento" opciones={[...co.SEGMENTOS]} valor={segmentos} onChange={setSegmentos} placeholder="Todos los segmentos" />
-          <SelectBox etiqueta="Desglose" opciones={DESGLOSES.map((d) => ({ valor: d, etiqueta: d }))} valor={desglose} onChange={setDesglose} />
-        </div>
-      </div>
-
+      {encabezado}
+      {filtros}
+      <Nota texto={`De ${entero(u.length)} cuentas en coreografía, ${entero(av.length)} incumplieron y no tienen visita: van primero en la lista. El proceso se cumplió en ${pct(tot.pct['% coreografía'])} de ${entero(x.length)} vueltas y siguen sin pagar ${entero(ab.length)} cuentas.`} />
       <FilaKpi>
-        <Kpi etiqueta="Episodios" valor={entero(total.episodios)} detalle={`saldo ${dinero(total.saldo)}`} tono="info" />
-        <Kpi etiqueta="Coreografía completa" valor={pct(total.pasos.coreografia)} detalle={`${entero(total.pendientes)} pendientes`} tono={tono(total.pasos.coreografia)} />
-        <Kpi etiqueta="Gestión Call Center día 1" valor={pct(total.pasos.paso_gestion_d1)} tono={tono(total.pasos.paso_gestion_d1)} />
-        <Kpi etiqueta="Visita a tiempo" valor={pct(total.pasos.paso_visita)} detalle="sin acuerdo el día 1" tono={tono(total.pasos.paso_visita)} />
-        <Kpi etiqueta="Pagó lo que prometió" valor={pct(total.pasos.paso_promesa_pago)} detalle={`≤ ${entero(config.dias_max_promesa ?? 5)} días`} tono={tono(total.pasos.paso_promesa_pago)} />
-        <Kpi etiqueta="Recuperados" valor={pct(total.pctRecuperados)} detalle={`${entero(total.recuperados)} episodios`} tono="bueno" />
-        <Kpi etiqueta="Vencidas sin recuperar" valor={entero(filtrados.filter((x) => x.estado === 'Vencido sin recuperar').length)} detalle="ya pasó el plazo de visita" tono="malo" />
-        <Kpi etiqueta="Alertas sin gestión" valor={entero(total.alertas)} detalle={`≥ ${entero(config.dias_alerta_sin_gestion ?? 3)} días seguidos`} tono="malo" />
+        <Kpi etiqueta="Cuentas en coreografía" valor={entero(u.length)} detalle={`saldo ${dinero(suma(u))} · desde el ${fecha(meta.inicio)}`} tono="info" />
+        <Kpi etiqueta="Cumplió el proceso" valor={pct(tot.pct['% coreografía'])}
+          detalle={`de ${entero(x.length)} vueltas: ${entero(nCumple)} cumplen · ${entero(nNo)} no · ${entero(nPlazo)} en plazo`}
+          tono={tono(tot.pct['% coreografía'], verde, amarillo)} />
+        <Kpi etiqueta="Alertas de visita" valor={entero(av.length)} detalle={`saldo ${dinero(suma(av))} · incumplió y sin visita`} tono="malo" />
+        <Kpi etiqueta="Recuperadas antes del cierre" valor={entero(rc.length)} detalle={`saldo ${dinero(suma(rc))}`} tono="bueno" />
+        <Kpi etiqueta="Siguen sin pagar" valor={entero(ab.length)} detalle={`saldo ${dinero(suma(ab))} · lista de atención`} tono="malo" />
       </FilaKpi>
-      <Nota texto={`Verde desde ${pct(umbralVerde, 0)}; por debajo, rojo. Entradas fuera de alcance: ${entero(total.fueraAlcance)}.`} />
 
-      <div className="dc-tarjeta">
-        <Titulo texto={`Prioridades de seguimiento (${entero(prioridades.length)})`} />
-        <div className="dc-nota-tip"><Ayuda texto="Episodios con coreografía cumplida o incumplida que todavía no se han recuperado. Primero los urgentes, luego por saldo de entrada. La acción y los días se toman del último corte de la carga." /></div>
-        {prioridades.length === 0 ? <p className="vacio">Ningún episodio pendiente de recuperar en este periodo.</p> : (
-          <div className="ventana">
-            <table className="dc-tabla">
-              <thead>
-                <tr><th>Acción</th><th>Crédito</th><th>Segmento</th><th>Gestor</th><th>Supervisor</th><th>Coreografía</th>
-                  <th>Estado</th><th>Paso fallido</th><th>Días desde el fallo</th><th>Saldo de entrada</th></tr>
-              </thead>
-              <tbody>
-                {prioridades.map((x) => (
-                  <tr key={`${x.credito}|${x.fecha_entrada}`}>
-                    <td>{x.accion ?? '—'}</td><td>{x.credito}</td><td>{x.segmento ?? '—'}</td><td>{nombreGestor(x.gestor ?? '')}</td>
-                    <td>{x.supervisor ?? '—'}</td><td>{x.coreografia ?? '—'}</td><td>{x.estado ?? '—'}</td>
-                    <td>{x.paso_fallido ?? 'Días sin gestión'}</td><td>{x.dias_desde_fallo ?? '—'}</td><td>{dinero(x.saldo_entrada)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      <div className="dc-tarjeta">
-        <Titulo texto="Acción de hoy" />
-        <table className="dc-tabla">
-          <thead><tr><th>Acción</th><th>Episodios</th><th>Saldo de entrada</th></tr></thead>
-          <tbody>
-            {['Urgente', 'Visitar hoy', 'Llamar hoy', 'Sin acción hoy'].map((acc) => {
-              const xs = filtrados.filter((x) => x.accion === acc)
-              return (
-                <tr key={acc}>
-                  <td>{acc}</td><td>{entero(xs.length)}</td><td>{dinero(xs.reduce((t, x) => t + (x.saldo_entrada ?? 0), 0))}</td>
-                </tr>
-              )
-            })}
-          </tbody>
-        </table>
-        <div className="dc-nota-tip"><Ayuda texto="Urgente: vencida sin recuperar. Visitar hoy y Llamar hoy: abierta dentro del plazo. Sin acción hoy: abierta sin alerta." /></div>
-      </div>
-
-      <Tabla titulo={`Cumplimiento por ${desglose.toLowerCase()}`} etiquetaFila={desglose}
-        cabeceras={[
-          { etiqueta: 'Episodios', formato: entero }, { etiqueta: 'Saldo de entrada', formato: (x) => dinero(x) },
-          { etiqueta: 'Coreografía completa', formato: (x) => pct(x) }, { etiqueta: 'Gestión CC día 1', formato: (x) => pct(x) },
-          { etiqueta: 'Visita a tiempo', formato: (x) => pct(x) }, { etiqueta: 'Pagó lo que prometió', formato: (x) => pct(x) },
-          { etiqueta: '% recuperados', formato: (x) => pct(x) }, { etiqueta: 'Alertas sin gestión', formato: entero },
-        ]}
-        filas={filasDesglose}
-        total={{ etiqueta: 'Total', valores: [total.episodios, total.saldo, total.pasos.coreografia, total.pasos.paso_gestion_d1,
-          total.pasos.paso_visita, total.pasos.paso_promesa_pago, total.pctRecuperados, total.alertas] }} />
-      <div className="dc-nota-tip"><Ayuda texto="Total recalculado sobre todos los episodios. % = cumple ÷ (cumple + no cumple); los pendientes y los motivos no entran." /></div>
-
-      <Tabla titulo="Estado de cada paso (episodios)" etiquetaFila="Paso"
-        cabeceras={[{ etiqueta: 'Cumple', formato: entero }, { etiqueta: 'No cumple', formato: entero }, { etiqueta: 'Pendiente', formato: entero }]}
-        filas={co.conteoPasos(filtrados).map((p) => ({
-          etiqueta: p.paso,
-          valores: [p.estados[co.CUMPLE] ?? 0, p.estados[co.NO_CUMPLE] ?? 0, p.estados[co.PENDIENTE] ?? 0],
-        }))} />
-
-      {semanas.length > 0 && (
-        <div className="dc-tarjeta">
-          <Titulo texto="Por semana del día 1 de la coreografía" />
-          <Plot data={grafico} layout={{
-            height: 320, hovermode: 'x unified', paper_bgcolor: '#ffffff', plot_bgcolor: '#ffffff',
-            margin: { l: 48, r: 56, t: 16, b: 40 }, legend: { orientation: 'h', y: -0.2 },
-            yaxis: { rangemode: 'tozero' }, yaxis2: { overlaying: 'y', side: 'right', tickformat: '.0%', range: [0, 1], showgrid: false },
-            xaxis: { type: 'category' },
-          } as unknown as Partial<Layout>} config={{ displayModeBar: false, responsive: true }} style={{ width: '100%' }} useResizeHandler />
-        </div>
-      )}
-
-      {semanas.length > 0 && (
-        <Tabla titulo="Cumplimiento por semana del día 1" etiquetaFila="Semana (lunes)"
-          cabeceras={[
-            { etiqueta: 'Episodios', formato: entero }, { etiqueta: 'Coreografía completa', formato: (x) => pct(x) },
-            { etiqueta: '% recuperados', formato: (x) => pct(x) }, { etiqueta: 'Alertas sin gestión', formato: entero },
-          ]}
-          filas={semanas.map((s, i) => ({
-            etiqueta: fecha(s),
-            valores: [porSemana[i].episodios, porSemana[i].pasos.coreografia, porSemana[i].pctRecuperados, porSemana[i].alertas],
-          }))}
-          total={{ etiqueta: 'Total', valores: [total.episodios, total.pasos.coreografia, total.pctRecuperados, total.alertas] }} />
-      )}
-
-      {/* Secciones del spec dentro de esta misma página: embudo PYME y Prórroga, y distribución de promesas y brechas. */}
-      {['PYME', 'Prórroga'].map((seg) => {
-        const xs = filtrados.filter((x) => x.segmento === seg)
-        if (xs.length === 0) return null
-        const cumple = (k: keyof CoreoEpisodio) => xs.filter((x) => x[k] === co.CUMPLE).length
-        const etapas = ['Entra en mora', 'Gestión CC día 1', 'Acuerdo día 1', 'Visita a tiempo', 'Call Center + campo', 'Promesa ≤ 5 días', 'Recuperado']
-        const valores = [xs.length, cumple('paso_gestion_d1'), cumple('paso_acuerdo_d1'), cumple('paso_visita'),
-          cumple('paso_combinado'), cumple('paso_promesa_pago'), xs.filter((x) => x.estado === co.RECUPERADO).length]
-        return (
-          <div className="dc-tarjeta" key={seg}>
-            <Titulo texto={`Embudo de la coreografía · ${seg}`} />
-            <Plot data={[{ type: 'funnel', y: etapas, x: valores, textinfo: 'value+percent initial' } as unknown as Data]}
-              layout={{ height: 320, margin: { l: 150, r: 16, t: 16, b: 16 } } as Partial<Layout>}
-              config={{ displayModeBar: false, responsive: true }} style={{ width: '100%' }} useResizeHandler />
-          </div>
-        )
-      })}
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
-        <div className="dc-tarjeta">
-          <Titulo texto="Días de la promesa a pago" />
-          <table className="dc-tabla">
-            <thead><tr><th>Días</th><th>Episodios</th></tr></thead>
-            <tbody>
-              {[
-                ['0 a 2', (x: CoreoEpisodio) => x.dias_promesa_pago !== null && x.dias_promesa_pago <= 2],
-                ['3 a 5', (x: CoreoEpisodio) => x.dias_promesa_pago !== null && x.dias_promesa_pago > 2 && x.dias_promesa_pago <= 5],
-                ['Más de 5', (x: CoreoEpisodio) => x.dias_promesa_pago !== null && x.dias_promesa_pago > 5],
-                ['Sin promesa', (x: CoreoEpisodio) => x.dias_promesa_pago === null],
-              ].map(([etq, f]) => (
-                <tr key={etq as string}><td>{etq as string}</td><td>{entero(filtrados.filter(f as (x: CoreoEpisodio) => boolean).length)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="dc-tarjeta">
-          <Titulo texto="Brechas sin gestión (máximo dentro del episodio)" />
-          <table className="dc-tabla">
-            <thead><tr><th>Días</th><th>Episodios</th></tr></thead>
-            <tbody>
-              {[
-                ['0 a 3', (x: CoreoEpisodio) => x.dias_sin_gestion_max !== null && x.dias_sin_gestion_max <= 3],
-                ['4 a 7', (x: CoreoEpisodio) => x.dias_sin_gestion_max !== null && x.dias_sin_gestion_max > 3 && x.dias_sin_gestion_max <= 7],
-                ['8 a 15', (x: CoreoEpisodio) => x.dias_sin_gestion_max !== null && x.dias_sin_gestion_max > 7 && x.dias_sin_gestion_max <= 15],
-                ['Más de 15', (x: CoreoEpisodio) => x.dias_sin_gestion_max !== null && x.dias_sin_gestion_max > 15],
-              ].map(([etq, f]) => (
-                <tr key={etq as string}><td>{etq as string}</td><td>{entero(filtrados.filter(f as (x: CoreoEpisodio) => boolean).length)}</td></tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      <Tabla titulo={`Cumplimiento de la coreografía · ${entero(x.length)} vueltas`} etiquetaFila="Paso"
+        ayuda="Cumple y No cumple: resultado del paso. En plazo: el paso todavía no vence. No aplica: el paso no se exigía (la cuenta se puso al día antes del plazo, tenía acuerdo o promesa activa, o no requería visita). % cumple = Cumple ÷ (Cumple + No cumple). La intensidad cuenta solo FPD y PD 2 a 4."
+        cabeceras={[{ etiqueta: 'Cumple', formato: ent }, { etiqueta: 'No cumple', formato: ent }, { etiqueta: 'En plazo', formato: ent },
+          { etiqueta: 'No aplica', formato: ent }, { etiqueta: '% cumple', formato: por }]}
+        filas={filasPasos} />
 
       <div className="dc-tarjeta">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Titulo texto={`Episodios fuera de coreografía (${entero(fuera.length)})`} />
-          <button className="boton" onClick={descargarTodo}>Descargar Excel</button>
+          <Titulo texto={`Cuentas en coreografía (${entero(vista.length)})`} />
+          <button className="boton" onClick={descargar}>Descargar Excel</button>
         </div>
-        <div className="dc-nota-tip"><Ayuda texto="No cumplen algún paso, o siguen abiertos con la alerta de días sin gestión." /></div>
-        <div className="ventana">
+        <div className="ventana" style={{ maxHeight: 460 }}>
           <table className="dc-tabla">
             <thead>
-              <tr><th>Crédito</th><th>Segmento</th><th>Clase</th><th>Gestor</th><th>Supervisor</th><th>Entrada</th>
-                <th>Estado</th><th>Coreografía</th><th>Paso fallido</th><th>Días desde el fallo</th><th>Días sin gestión (máx.)</th><th>Saldo de entrada</th></tr>
+              <tr><th>Acción</th><th>Alerta</th><th>Crédito</th><th>Segmento</th><th>Vuelta</th><th>Saldo de entrada</th>
+                <th>Bucket inicial</th><th>Bucket actual</th><th>Días de mora hoy</th><th>Estado</th><th>Día 1</th>
+                <th>Límite visita</th><th>Coreografía</th><th>Gestión CC día 1</th><th>Visita a tiempo</th>
+                <th>Última promesa</th><th>Promesa (por mejora)</th><th>Falta para decidir</th><th>Gestor</th><th>Supervisor</th></tr>
             </thead>
             <tbody>
-              {fuera.map((x) => (
-                <tr key={`${x.credito}|${x.fecha_entrada}`}>
-                  <td>{x.credito}</td><td>{x.segmento ?? '—'}</td><td>{x.clase ?? '—'}</td><td>{nombreGestor(x.gestor ?? '')}</td>
-                  <td>{x.supervisor ?? '—'}</td><td>{fecha(x.fecha_entrada)}</td><td>{x.estado ?? '—'}</td><td>{x.coreografia ?? '—'}</td>
-                  <td>{x.paso_fallido ?? 'Días sin gestión'}</td><td>{x.dias_desde_fallo ?? '—'}</td>
-                  <td>{x.dias_sin_gestion_max ?? '—'}</td><td>{dinero(x.saldo_entrada)}</td>
+              {vista.map((r) => (
+                <tr key={`${r.credito}-${r.vuelta}`}>
+                  <td>{r.accion}</td><td>{r.alerta}</td><td>{r.credito}</td><td>{r.segmento}</td><td>{r.vuelta}</td>
+                  <td>{dinero(r.saldo_entrada)}</td><td>{r.bucket_inicio}</td><td>{r.bucket_actual}</td>
+                  <td>{r.dias_mora_hoy ?? '—'}</td><td>{r.estado}</td><td>{r.dia1 ? fecha(r.dia1) : ''}</td>
+                  <td>{r.limite_visita ? fecha(r.limite_visita) : ''}</td><td>{r.coreografia}</td>
+                  <td>{vacioSiPlazo(r.paso_gestion_d1)}</td><td>{vacioSiPlazo(r.paso_visita)}</td>
+                  <td>{r.ult_promesa ? fecha(r.ult_promesa) : ''}</td><td>{r.estatus_promesa}</td><td>{r.paso_a_realizar}</td>
+                  <td>{r.gestor_nombre}</td><td>{r.supervisor}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <div className="dc-nota-tip"><Ayuda texto="Visitar: incumplió la coreografía y no tiene visita, o hoy vence su límite. Llamar: incumplió y ya se visitó, lleva días sin gestión o empieza de nuevo por una promesa incumplida. Seguimiento: con promesa vigente o dentro de plazo. Recuperada: la cuenta ya no está en mora. Vuelta: 1 + las veces que incumplió una promesa en el mes. Un paso vacío todavía no llega su plazo." /></div>
       </div>
 
-      <div className="dc-tarjeta">
-        <Titulo texto={`FPD · cosecha ${periodo}${fechaMedida ? ` · medido al ${fecha(fechaMedida)}` : ''}`} />
-        <div className="dc-nota-tip"><Ayuda texto="
-          Cosecha renovada el mes anterior con primera cuota en este mes, sin restructurados. Tasa FPD = monto del pagaré de las
-          FPD ÷ monto del pagaré de las que ciclaron. Cumplimiento = presupuesto ÷ tasa real (meta 100 %, tope 200 %).
-          Filtro: solo supervisor. No cambia con Segmento ni con Tipo de crédito, y no es el mismo universo que el segmento
-          FPD de los episodios (esos cuentan coreografías de productos FPD).
-        " /></div>
-        {fpdFiltrado.length === 0 ? <Nota tipo="alerta" texto="Sin cuentas de la cosecha que hayan ciclado a esta fecha." /> : (
-          <>
-            <FilaKpi>
-              <Kpi etiqueta="Cuentas que ciclaron" valor={entero(fpdTotal.cuentas)} detalle={`pagaré ${dinero(fpdTotal.saldoPagare)} · ${entero(fpdTotal.vencen)} vencieron el día medido`} tono="info" />
-              <Kpi etiqueta="Cuentas FPD" valor={entero(fpdTotal.fpd)} detalle={dinero(fpdTotal.pagareFpd)} tono="malo" />
-              <Kpi etiqueta="Tasa FPD (pagaré)" valor={pct(fpdTotal.tasa, 2)} detalle={presupuesto !== null ? `presupuesto ${pct(presupuesto, 2)}` : 'sin presupuesto cargado'} tono="alerta" />
-              <Kpi etiqueta="Cumplimiento" valor={pct(fpdTotal.cumplimiento, 2)} detalle="meta 100 %" tono={fpdTotal.cumplimiento === null ? 'neutro' : fpdTotal.cumplimiento >= 1 ? 'bueno' : 'malo'} />
-            </FilaKpi>
-            <Tabla titulo="FPD por clase de crédito" etiquetaFila="Clase de crédito"
-              cabeceras={[
-                { etiqueta: 'Cuentas', formato: entero }, { etiqueta: 'Saldo pagaré', formato: (x) => dinero(x) },
-                { etiqueta: 'Vencen el día medido', formato: entero }, { etiqueta: 'Cuentas FPD', formato: entero },
-                { etiqueta: 'Pagaré FPD', formato: (x) => dinero(x) }, { etiqueta: 'Tasa FPD', formato: (x) => pct(x, 2) },
-              ]}
-              filas={clases.map((c) => {
-                const f = co.fpdResumen(fpdFiltrado.filter((x) => (x.clase ?? '') === c), presupuesto)
-                return { etiqueta: c || '(sin dato)', valores: [f.cuentas, f.saldoPagare, f.vencen, f.fpd, f.pagareFpd, f.tasa] }
-              })}
-              total={{ etiqueta: 'Total', valores: [fpdTotal.cuentas, fpdTotal.saldoPagare, fpdTotal.vencen, fpdTotal.fpd, fpdTotal.pagareFpd, fpdTotal.tasa] }} />
-          </>
-        )}
+      <Titulo texto="Análisis detallado" />
+      <div style={{ maxWidth: 320 }}>
+        <SelectBox etiqueta="Desglose" opciones={Object.keys(DESGLOSES).map((k) => ({ valor: k, etiqueta: k }))} valor={desglose} onChange={setDesglose} />
       </div>
-      {gestiones && (
+      <Tabla titulo={`Cumplimiento por ${desglose.toLowerCase()}`} etiquetaFila={desglose} cabeceras={cabDesglose}
+        ayuda="Episodios = cuentas; los % de cumplimiento usan todas las vueltas. Total recalculado (no es la suma de las filas)."
+        filas={grupos.map(([k, f]) => ({ etiqueta: k, valores: valoresFila(f) }))}
+        total={{ etiqueta: 'Total', valores: valoresFila(tot) }} />
+      <Nota texto={`${entero(meta.fuera)} entradas en mora quedan fuera de alcance (Asalariado/No Asalariado sin FPD, JUR o bucket mayor al del segmento). Parámetros de ${meta.origen} (Administración → Coreografías del Streamlit).`} />
+      {fpd}
+    </>
+  )
+}
+
+// FPD de la cosecha (modules/coreografias._fpd) y «vencen hoy» (_vencen_hoy), con los filtros de supervisor y gestor.
+function bloqueFpd(cosecha: CosechaFpd[], meta: MetaCoreo, supervisores: string[], gestores: string[]) {
+  const det = cosecha.filter((r) => (!supervisores.length || supervisores.includes(r.supervisor))
+    && (!gestores.length || gestores.includes(r.gestor_nombre)))
+  const mes = meta.inicio.slice(0, 7)
+  const titulo = <Titulo texto={`FPD · cosecha ${mes.slice(5, 7)}/${mes.slice(0, 4)}`}
+    ayuda="El 1PD de Riesgos tal cual: cuentas renovadas el mes anterior con primera cuota en este mes, sin restructurados (PRG, DLO, PROCATA). Se mide al día anterior a la fecha de seguimiento. Tasa FPD = pagaré de las FPD ÷ pagaré de las que ciclaron. Cumplimiento = presupuesto ÷ tasa real (meta 100 %, tope 200 %)." />
+  if (!det.length) return <>{titulo}<Nota tipo="alerta" texto="Riesgos todavía no tiene cuentas de la cosecha que hayan ciclado a esta fecha." /></>
+  const pres = meta.presupuesto_fpd
+  const t = co.resumenFpd(det, pres)
+  const dia = det[0].fecha_evaluacion ? fecha(det[0].fecha_evaluacion) : ''
+  const clases = [...new Set(det.map((r) => r.clase))].sort()
+  const valores = (r: ReturnType<typeof co.resumenFpd>) => [r.cuentas, r.pagare, r.vencen, r.fpd, r.pagareFpd, r.tasa, r.presupuesto, r.cumplimiento]
+  const vencen = det.filter((r) => r.vence_hoy)
+  const descargar = () => descargarExcel(`fpd_${mes}.xlsx`, [{ nombre: 'Cosecha FPD', filas: det.map((r) => ({
+    Crédito: r.credito, Clase: r.clase, Supervisor: r.supervisor, 'Gestor asignado': r.gestor_nombre, Modalidad: r.nombre_mod,
+    'Fecha de renovación': r.fecha_renov, 'Primera cuota': r.primera_cuota, 'Día medido': r.fecha_evaluacion,
+    'Venció el día medido': r.vence_corte ? 'Sí' : 'No', FPD: r.fpd ? 'Sí' : 'No', 'Monto pagaré': r.saldopagare })) }])
+  return (
+    <>
+      {titulo}
+      <FilaKpi>
+        <Kpi etiqueta="Cuentas que ciclaron" valor={entero(t.cuentas)} detalle={`pagaré ${dinero(t.pagare)} · ${entero(t.vencen)} vencieron el ${dia}`} tono="info" />
+        <Kpi etiqueta="Cuentas FPD" valor={entero(t.fpd)} detalle={`${dinero(t.pagareFpd)} · medido al ${dia}`} tono="malo" />
+        <Kpi etiqueta="Tasa FPD (pagaré)" valor={pct(t.tasa, 2)} detalle={pres !== null ? `presupuesto ${pct(pres, 2)}` : 'sin presupuesto cargado'} tono="alerta" />
+        <Kpi etiqueta="Cumplimiento" valor={pres !== null ? pct(t.cumplimiento, 2) : '—'} detalle="meta 100 %"
+          tono={pres !== null ? tono(t.cumplimiento, 1, 0.9) : 'neutro'} />
+      </FilaKpi>
+      <div style={{ display: 'flex', justifyContent: 'flex-end' }}><button className="boton" onClick={descargar}>Descargar cosecha FPD (Excel)</button></div>
+      <Tabla titulo="FPD por clase de crédito" etiquetaFila="Clase de crédito"
+        cabeceras={[{ etiqueta: 'Cuentas', formato: (v) => entero(v ?? 0) }, { etiqueta: 'Saldo pagaré', formato: (v) => dinero(v) },
+          { etiqueta: 'Vencen el día medido', formato: (v) => entero(v ?? 0) }, { etiqueta: 'Cuentas FPD', formato: (v) => entero(v ?? 0) },
+          { etiqueta: 'Pagaré FPD', formato: (v) => dinero(v) }, { etiqueta: 'Tasa FPD (pagaré)', formato: (v) => pct(v, 2) },
+          { etiqueta: 'Presupuesto', formato: (v) => pct(v, 2) }, { etiqueta: 'Cumplimiento', formato: (v) => pct(v, 2) }]}
+        filas={clases.map((c) => ({ etiqueta: c, valores: valores(co.resumenFpd(det.filter((r) => r.clase === c), pres)) }))}
+        total={{ etiqueta: 'Total', valores: valores(t) }} />
+      {vencen.length > 0 && (
         <div className="dc-tarjeta">
-          <Titulo texto="Productividad por gestor · Call Center y campo" />
-          <div className="dc-nota-tip"><Ayuda texto="Campo: usuarios con rol visitador (sus gestiones de McCollect). Call Center: el resto. Episodios y cumplimiento: los episodios de los que es gestor asignado." /></div>
-          <div className="ventana">
-            <table className="dc-tabla">
-              <thead><tr><th>Usuario</th><th>Canal</th><th>Gestiones</th><th>Contactos</th><th>RPC</th><th>PRP</th><th>Episodios</th><th>% coreografía</th></tr></thead>
-              <tbody>
-                {[...new Set(gestiones.map((g) => g.usuario.trim().toLowerCase()))]
-                  .filter((u) => u && !['arrivasg', 'cdhidalgog', 'eabaltodanom', 'gssolag', 'instacredit', 'jmcastillod', 'mggutierrezl', 'mncanasg'].includes(u))
-                  .map((u) => {
-                    const xs = gestiones.filter((g) => g.usuario.trim().toLowerCase() === u && g.fecha_actividad.slice(0, 10) <= corte)
-                    const eps = filtrados.filter((x) => (x.gestor ?? '').trim().toLowerCase() === u)
-                    const f = co.fila(eps)
-                    return { u, campo: roles.get(u) === 'visitador',
-                      g: xs.length, c: xs.reduce((a, x) => a + x.contacto, 0), r: xs.reduce((a, x) => a + x.rpc, 0),
-                      p: xs.reduce((a, x) => a + x.prp, 0), e: eps.length, cumple: f.pasos.coreografia }
-                  })
-                  .sort((a, b) => b.g - a.g)
-                  .map((x) => (
-                    <tr key={x.u}>
-                      <td>{nombreGestor(x.u)}</td><td>{x.campo ? 'Campo' : 'Call Center'}</td><td>{entero(x.g)}</td>
-                      <td>{entero(x.c)}</td><td>{entero(x.r)}</td><td>{entero(x.p)}</td><td>{entero(x.e)}</td><td>{pct(x.cumple)}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-          </div>
+          <Titulo texto={`Vencen hoy (${entero(vencen.length)}) · FPD de Riesgos, aún no en coreografía`} />
+          <table className="dc-tabla">
+            <thead><tr><th>Crédito</th><th>Fecha renovación</th><th>Primera cuota</th><th>Días de mora</th><th>Clase</th><th>Gestor</th><th>Supervisor</th></tr></thead>
+            <tbody>
+              {vencen.map((r) => (
+                <tr key={r.credito}><td>{r.credito}</td><td>{r.fecha_renov}</td><td>{r.primera_cuota}</td><td>{r.dias_mora ?? '—'}</td>
+                  <td>{r.clase}</td><td>{r.gestor_nombre}</td><td>{r.supervisor}</td></tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
-
     </>
   )
 }
