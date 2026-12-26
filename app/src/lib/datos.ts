@@ -62,11 +62,11 @@ function lanzar<T>(res: { data: T | null; error: { message: string } | null }): 
 }
 
 export async function fechas(): Promise<string[]> {
-  return lanzar(await supabase.rpc('cartera_fechas'))
+  return lanzar(await supabase.rpc('mart_fechas'))
 }
 
 export async function opciones(): Promise<Opciones> {
-  return lanzar(await supabase.rpc('cartera_opciones'))
+  return lanzar(await supabase.rpc('mart_opciones'))
 }
 
 export async function stock(fecha: string, f: Filtros): Promise<Stock> {
@@ -332,11 +332,11 @@ export interface CreditoLegal {
 }
 
 export async function recaudoLegalBase(fecha: string): Promise<CreditoLegal[]> {
-  return rpcTodas<CreditoLegal>('recaudo_legal_base', { p_fecha: fecha }, 'credito')
+  return rpcTodas<CreditoLegal>('mart_recaudo_legal_base', { p_fecha: fecha }, 'credito')
 }
 
 export async function recaudoLegalVigentes(fecha: string): Promise<{ credito: string; monto: number }[]> {
-  return rpcTodas<{ credito: string; monto: number }>('recaudo_legal_vigentes', { p_fecha: fecha }, 'credito')
+  return rpcTodas<{ credito: string; monto: number }>('mart_recaudo_legal_vigentes', { p_fecha: fecha }, 'credito')
 }
 
 // ----------------------------------------------------------------------------- Roll rates (0019)
@@ -395,7 +395,7 @@ export interface CuentaListado {
 }
 
 export async function cuentasListado(fecha: string, vista: VistaCuentas, f: Filtros): Promise<CuentaListado[]> {
-  return rpcTodas<CuentaListado>('cuentas_listado', { p_fecha: fecha, p_vista: vista, ...args(f) }, 'credito')
+  return rpcTodas<CuentaListado>('mart_cuentas_listado', { p_fecha: fecha, p_vista: vista, ...args(f) }, 'credito')
 }
 
 export interface ClaseCredito {
