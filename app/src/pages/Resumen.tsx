@@ -119,10 +119,10 @@ export default function Resumen() {
           detalle={`${dmora !== null ? `${pp(dmora)} vs inicio · ` : ''}${dinero(hoy.saldo_mora_90)} en mora 90+`}
           tono={(dmora ?? 0) > 0 ? 'malo' : 'bueno'} />
         <Kpi etiqueta="Índice de mora 90+ proyectado al inicio"
-          valor={proy && proy.saldoIni ? pct(proy.saldoIniP90 / proy.saldoIni) : '—'}
+          valor={proy && proy.totalNoJur ? pct(proy.saldoIniP90 / proy.totalNoJur) : '—'}
           detalle={proy ? `saldo ${dinero(proy.saldoIniP90)} · ${entero(proy.cuentasIniP90)} cuentas` : undefined} />
         <Kpi etiqueta="Índice de mora 90+ proyectado al cierre"
-          valor={proy && proy.saldoIni ? pct(proy.saldoCierre90 / proy.saldoIni) : '—'}
+          valor={proy && proy.totalNoJur ? pct(proy.saldoCierre90 / proy.totalNoJur) : '—'}
           detalle={proy ? `saldo ${dinero(proy.saldoCierre90)} · ${entero(proy.cuentasCierre90)} cuentas · ${entero(proy.faltantes)} días faltantes` : undefined} />
       </FilaKpi>
 
@@ -151,12 +151,12 @@ export default function Resumen() {
                 line: { color: '#06255B', width: 2.2 }, marker: { size: 4, color: '#4B9D45' },
               } as Data,
               // Proyección diaria del mes (migración 0057): inicio y cierre como porcentaje del saldo inicial.
-              ...(serieProy && serieProy.length && serieProy[0].saldoIni ? [
+              ...(serieProy && serieProy.length && serieProy[0].totalNoJur ? [
                 { type: 'scatter', mode: 'lines', name: 'Proyectado inicio', x: serieProy.map((x) => x.fecha),
-                  y: serieProy.map((x) => (x.saldoIni ? x.saldoIniP90 / x.saldoIni : null)),
+                  y: serieProy.map((x) => (x.totalNoJur ? x.saldoIniP90 / x.totalNoJur : null)),
                   line: { color: '#93BF02', width: 2, dash: 'dot' } } as Data,
                 { type: 'scatter', mode: 'lines', name: 'Proyectado al cierre', x: serieProy.map((x) => x.fecha),
-                  y: serieProy.map((x) => (x.saldoIni ? x.saldoCierre90 / x.saldoIni : null)),
+                  y: serieProy.map((x) => (x.totalNoJur ? x.saldoCierre90 / x.totalNoJur : null)),
                   line: { color: '#F5821F', width: 2, dash: 'dot' } } as Data,
               ] : [])]}
               layout={{ yaxis: { tickformat: '.1%', rangemode: 'tozero' }, margin: { l: 60, r: 16, t: 20, b: 40 } }}

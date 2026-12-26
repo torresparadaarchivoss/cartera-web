@@ -92,16 +92,19 @@ export interface PuntoProyeccion90 {
   cuentasIniP90: number
   saldoCierre90: number
   cuentasCierre90: number
+  totalNoJur: number  // denominador del índice (regional): cartera total sin JUR del día de seguimiento
 }
 
-// Serie diaria de la proyección del 90+ del mes (migración 0057, réplica de modules/resumen._proyeccion_mes).
+// Serie diaria de la proyección del 90+ del mes: modules/resumen._proyeccion_mes del Streamlit (mart_proyeccion90).
 export async function proyeccion90Serie(fecha: string, f: Filtros): Promise<PuntoProyeccion90[]> {
-  const filas = lanzar(await supabase.rpc('proyeccion90_serie', { p_fecha: fecha, p_supervisor: f.supervisor, p_tipo_credito: f.tipo_credito })) as
-    { fecha: string; transcurridos: number; faltantes: number; saldo_inicial: number; cuentas_inicial: number;
-      saldo_inicial_p90: number; cuentas_inicial_p90: number; saldo_cierre_90: number; cuentas_cierre_90: number }[]
-  return filas.map((r) => ({ fecha: r.fecha, transcurridos: r.transcurridos, faltantes: r.faltantes, saldoIni: Number(r.saldo_inicial),
-    cuentasIni: Number(r.cuentas_inicial), saldoIniP90: Number(r.saldo_inicial_p90), cuentasIniP90: Number(r.cuentas_inicial_p90),
-    saldoCierre90: Number(r.saldo_cierre_90), cuentasCierre90: Number(r.cuentas_cierre_90) }))
+  return memo(`proy90:${fecha}:${JSON.stringify([f.supervisor, f.tipo_credito])}`, async () => {
+    const filas = lanzar(await supabase.rpc('mart_proyeccion90_serie', { p_fecha: fecha, p_supervisor: f.supervisor, p_tipo_credito: f.tipo_credito })) as
+      { fecha: string; transcurridos: number; faltantes: number; saldo_inicial: number; cuentas_inicial: number;
+        saldo_inicial_p90: number; cuentas_inicial_p90: number; saldo_cierre_90: number; cuentas_cierre_90: number; total_no_jur: number }[]
+    return filas.map((r) => ({ fecha: r.fecha, transcurridos: r.transcurridos, faltantes: r.faltantes, saldoIni: Number(r.saldo_inicial),
+      cuentasIni: Number(r.cuentas_inicial), saldoIniP90: Number(r.saldo_inicial_p90), cuentasIniP90: Number(r.cuentas_inicial_p90),
+      saldoCierre90: Number(r.saldo_cierre_90), cuentasCierre90: Number(r.cuentas_cierre_90), totalNoJur: Number(r.total_no_jur) }))
+  })
 }
 
 export async function mora90Serie(desde: string, fecha: string, f: Filtros): Promise<PuntoMora90[]> {
@@ -707,67 +710,17 @@ export interface Proyeccion90 {
   saldoIniP90: number
   cuentasCierre90: number
   saldoCierre90: number
+  totalNoJur: number  // denominador del índice (regional, 2026-12-09)
 }
 
-const LEGAL_WEB = 'Legal'
 
 export async function proyeccion90(corte: string, f0: string, f: Filtros): Promise<Proyeccion90> {
-  const d0 = new Date(`${f0}T00:00:00`)
-  const cierreAnterior = new Date(d0.getTime() - 86400000).toISOString().slice(0, 10)
-  const cdia = new Date(`${corte}T00:00:00`)
-  const transcurridos = Math.round((cdia.getTime() - d0.getTime()) / 86400000) + 1
-  const diasMes = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).getDate()
-  const faltantes = diasMes - transcurridos
-  const finMes = new Date(d0.getFullYear(), d0.getMonth() + 1, 0).toISOString().slice(0, 10)
-
-  const lt = await paginar<{ credito: string; status: number | null; diasmora: number | null; saldo: number | null }>((desde) =>
-    supabase.from('loantape_mora').select('credito, status, diasmora, saldo').eq('f_cierre', cierreAnterior)
-      .order('credito').range(desde, desde + 999))
-  const universo = lt.filter((r) => Number(r.status) === 0)
-  const moraInicio = new Map(universo.map((r) => [r.credito, Number(r.diasmora) || 0]))
-  // Cierre del mes de la fecha de seguimiento (solo si es el último día del mes).
-  const cierreDelCorte = corte === finMes
-    ? await paginar<{ credito: string; status: number | null; diasmora: number | null; saldo: number | null }>((desde) =>
-      supabase.from('loantape_mora').select('credito, status, diasmora, saldo').eq('f_cierre', corte)
-        .order('credito').range(desde, desde + 999))
-    : []
-  const hayCierre = cierreDelCorte.length > 0
-
-  const ini = await paginar<{ credito: string; saldo: number; supervisor: string | null; tipo_credito: string | null }>((desde) =>
-    supabase.from('cobranza_diaria').select('credito, saldo, supervisor, tipo_credito').eq('f_reporte', f0)
-      .order('credito').range(desde, desde + 999))
-  const enUniverso = ini.filter((r) => moraInicio.has(r.credito) &&
-    (!f.supervisor.length || f.supervisor.includes(r.supervisor ?? '')) &&
-    (!f.tipo_credito.length || f.tipo_credito.includes(r.tipo_credito ?? '')))
-
-  // Fecha de seguimiento: foto del cierre o cartera diaria.
-  const foto = new Map<string, { saldo: number; dias: number; status: number | null }>()
-  if (hayCierre) {
-    for (const r of cierreDelCorte) foto.set(r.credito, { saldo: Number(r.saldo) || 0, dias: Number(r.diasmora) || 0, status: r.status })
-  } else {
-    const cor = await paginar<{ credito: string; saldo: number; dias_mora: number; tipo_cartera: string | null }>((desde) =>
-      supabase.from('cobranza_diaria').select('credito, saldo, dias_mora, tipo_cartera').eq('f_reporte', corte)
-        .order('credito').range(desde, desde + 999))
-    for (const r of cor) foto.set(r.credito, { saldo: Number(r.saldo) || 0, dias: Number(r.dias_mora) || 0,
-      status: r.tipo_cartera === LEGAL_WEB ? 1 : 0 })
-  }
-
-  let saldoIni = 0, cuentasIniP90 = 0, saldoIniP90 = 0, cuentasCierre90 = 0, saldoCierre90 = 0
-  const vistos = new Set<string>()
-  for (const r of enUniverso) {
-    if (vistos.has(r.credito)) continue
-    vistos.add(r.credito)
-    saldoIni += Number(r.saldo) || 0
-    if ((moraInicio.get(r.credito) ?? 0) + transcurridos > 90) {
-      cuentasIniP90 += 1
-      saldoIniP90 += Number(r.saldo) || 0
-    }
-    const x = foto.get(r.credito)
-    if (!x || x.status === 1) continue
-    if (x.dias + faltantes > 90) {
-      cuentasCierre90 += 1
-      saldoCierre90 += x.saldo
-    }
-  }
-  return { transcurridos, faltantes, cuentasIni: vistos.size, saldoIni, cuentasIniP90, saldoIniP90, cuentasCierre90, saldoCierre90 }
+  // Del mart (modules/resumen._proyeccion_dia del Streamlit): ya no se bajan loantape ni la cartera por crédito.
+  void f0
+  const serie = await proyeccion90Serie(corte, f)
+  const p = serie.find((x) => x.fecha === corte)
+  if (!p) throw new Error(`Sin proyección para ${corte}: el pipeline de marts todavía no la publicó.`)
+  return { transcurridos: p.transcurridos, faltantes: p.faltantes, cuentasIni: p.cuentasIni, saldoIni: p.saldoIni,
+    cuentasIniP90: p.cuentasIniP90, saldoIniP90: p.saldoIniP90, cuentasCierre90: p.cuentasCierre90,
+    saldoCierre90: p.saldoCierre90, totalNoJur: p.totalNoJur }
 }
